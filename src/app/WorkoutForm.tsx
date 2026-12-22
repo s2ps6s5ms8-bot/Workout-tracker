@@ -569,7 +569,7 @@ export function WorkoutForm({
                   <div className="set-open-actions">
                     <button
                       type="button"
-                      className="ghost"
+                      className="primary"
                       onClick={() => finishSet(exercise, set.key)}
                     >
                       Done

@@ -1,14 +1,24 @@
 :root {
-  --bg: #f3efe6;
-  --bg-elev: #fffdf8;
-  --ink: #1c1915;
-  --muted: #6d665c;
-  --line: #e6dfd3;
-  --accent: #1f6b4a;
-  --accent-ink: #f4fff8;
-  --accent-soft: #e7f2eb;
-  --danger: #b42318;
-  --danger-soft: #fdecea;
+  color-scheme: dark;
+  --bg: #0a0b0e;
+  --bg-elev: #14161c;
+  --bg-nested: #1b1e27;
+  --bg-inset: #0f1117;
+  --ink: #f5f7fa;
+  --muted: #94a0b8;
+  --meta: #647088;
+  --line: #232732;
+  --line-nested: #2a2f3d;
+  --accent: #3b82f6;
+  --accent-hover: #2563eb;
+  --accent-ink: #f5f7fa;
+  --accent-soft: rgba(59, 130, 246, 0.14);
+  --accent-line: rgba(59, 130, 246, 0.35);
+  --success: #22c55e;
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --danger: #ef4444;
+  --danger-soft: rgba(239, 68, 68, 0.14);
+  --neutral-soft: rgba(148, 160, 184, 0.14);
   --shadow: none;
   --radius: 14px;
   --tap: 48px;
@@ -28,6 +38,7 @@ body {
   min-height: 100%;
   background: var(--bg);
   color: var(--ink);
+  color-scheme: dark;
 }
 
 body {
@@ -45,6 +56,11 @@ select {
 
 button {
   cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .app {
@@ -77,7 +93,7 @@ button {
   border-radius: 9px;
   object-fit: cover;
   flex-shrink: 0;
-  background: #111113;
+  background: #0a0b0e;
 }
 
 .brand-copy {
@@ -98,13 +114,18 @@ button {
   color: var(--muted);
 }
 
+.meta,
+.session-line,
+.eyebrow {
+  color: var(--meta);
+}
+
 .hint {
   font-size: 0.84rem;
   line-height: 1.35;
 }
 
 .eyebrow {
-  color: var(--muted);
   font-size: 0.78rem;
   font-weight: 650;
   letter-spacing: 0.02em;
@@ -156,10 +177,11 @@ textarea {
   min-height: var(--tap);
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--bg-inset);
   padding: 10px 12px;
   font-size: 16px;
   color: var(--ink);
+  border-color: var(--line-nested);
 }
 
 textarea {
@@ -184,8 +206,9 @@ textarea {
   min-height: var(--tap);
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--bg-nested);
   padding: 0 12px;
+  border-color: var(--line-nested);
 }
 
 .chip[aria-pressed="true"],
@@ -204,9 +227,21 @@ textarea {
   width: 100%;
 }
 
+.primary:hover,
+.primary:active,
+.nav-btn[aria-current="page"]:hover,
+.segment[aria-selected="true"]:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.day-start:hover {
+  border-color: var(--accent-line);
+}
+
 .ghost {
   background: var(--accent-soft);
-  border-color: transparent;
+  border-color: var(--accent-line);
   color: var(--accent);
   font-weight: 700;
 }
@@ -225,7 +260,7 @@ textarea {
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: rgba(255, 253, 248, 0.7);
+  background: var(--bg-elev);
 }
 
 .segment {
@@ -242,7 +277,8 @@ textarea {
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--bg-nested);
+  border-color: var(--line-nested);
 }
 
 .exercise-name-field {
@@ -266,7 +302,8 @@ textarea {
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--bg);
+  background: var(--bg-inset);
+  border-color: var(--line-nested);
   max-height: 280px;
   overflow: auto;
 }
@@ -296,7 +333,8 @@ textarea {
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--bg-elev);
+  background: var(--bg-inset);
+  border-color: var(--line-nested);
 }
 
 .set-line {
@@ -307,15 +345,15 @@ textarea {
 }
 
 .set-line.done .set-line-main {
-  background: var(--accent-soft);
+  background: var(--success-soft);
   border-color: transparent;
 }
 
 .set-line-main {
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-nested);
   border-radius: 12px;
-  background: #fff;
+  background: var(--bg-nested);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -338,20 +376,21 @@ textarea {
   min-height: 44px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
-  color: #c5c0b6;
+  background: var(--bg-nested);
+  border-color: var(--line-nested);
+  color: var(--meta);
   font-size: 1.05rem;
   font-weight: 800;
 }
 
 .set-check.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
+  background: var(--success);
+  border-color: var(--success);
+  color: #052e16;
 }
 
 .set-card.compact-open {
-  background: #fff;
+  background: var(--bg-inset);
 }
 
 .set-open-actions {
@@ -360,8 +399,10 @@ textarea {
   gap: 10px;
 }
 
-.set-open-actions .ghost {
+.set-open-actions .ghost,
+.set-open-actions .primary {
   flex: 1;
+  width: auto;
 }
 
 .text-btn {
@@ -431,7 +472,7 @@ textarea {
   font-size: 0.95rem;
   font-weight: 750;
   background: var(--accent-soft);
-  border-color: transparent;
+  border-color: var(--accent-line);
   color: var(--accent);
 }
 
@@ -468,7 +509,7 @@ textarea {
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
   padding: 8px 10px calc(8px + var(--safe-bottom));
-  background: rgba(243, 239, 230, 0.96);
+  background: rgba(10, 11, 14, 0.96);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
 }
@@ -491,6 +532,7 @@ textarea {
 .check-row input {
   width: 20px;
   height: 20px;
+  accent-color: var(--accent);
 }
 
 .day-grid {
@@ -506,10 +548,10 @@ textarea {
 
 .day-start {
   min-height: 58px;
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: var(--bg-elev);
+  color: var(--ink);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -536,8 +578,13 @@ textarea {
 }
 
 .day-start span {
-  opacity: 0.88;
+  color: var(--muted);
   font-size: 0.84rem;
+}
+
+.day-accordion.open .day-start {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
 }
 
 .exercise-fold {
@@ -545,7 +592,8 @@ textarea {
   min-height: 52px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--bg-elev);
+  background: var(--bg-nested);
+  border-color: var(--line-nested);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -576,7 +624,7 @@ textarea {
   min-height: 24px;
   padding: 0 8px;
   border-radius: 999px;
-  background: #efeae1;
+  background: var(--neutral-soft);
   color: var(--muted);
   font-size: 0.78rem;
   font-weight: 750;
@@ -585,8 +633,8 @@ textarea {
 }
 
 .set-count.done {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .day-accordion.open .day-start {
@@ -633,14 +681,15 @@ textarea {
   min-height: 56px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--bg-inset);
+  border-color: var(--line-nested);
+  color: var(--ink);
   padding: 10px 12px;
   font-size: 16px;
   resize: vertical;
 }
 
 .meta {
-  color: var(--muted);
   font-size: 0.86rem;
 }
 
@@ -727,13 +776,13 @@ textarea {
 }
 
 .status-pill.progressing {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .status-pill.plateaued {
-  background: #f4ead3;
-  color: #8a6230;
+  background: var(--neutral-soft);
+  color: var(--muted);
 }
 
 .status-pill.declining {
@@ -743,7 +792,7 @@ textarea {
 
 .status-pill.baseline,
 .status-pill.none {
-  background: #efeae1;
+  background: var(--neutral-soft);
   color: var(--muted);
 }
 
@@ -832,8 +881,8 @@ textarea {
 }
 
 .banner.ok {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--success-soft);
+  color: var(--success);
   border-radius: 12px;
   margin-bottom: 10px;
 }
@@ -841,7 +890,7 @@ textarea {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(28, 25, 21, 0.4);
+  background: rgba(0, 0, 0, 0.64);
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -852,6 +901,7 @@ textarea {
 .modal {
   width: min(420px, 100%);
   background: var(--bg-elev);
+  border: 1px solid var(--line);
   border-radius: 16px;
   padding: 16px;
   display: flex;
