@@ -15,13 +15,19 @@ import {
   setFromDraft,
   type DraftWorkout,
 } from "./draft";
-import { clearStoredDraft, readStoredDraft, writeStoredDraft } from "./draft-store";
+import {
+  clearStoredDraft,
+  isDraftFromToday,
+  readCurrentStoredDraft,
+  readStoredDraft,
+  writeStoredDraft,
+} from "./draft-store";
 import { ProgressPanel } from "./ProgressPanel";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
 import { SplitsPanel } from "./SplitsPanel";
 import { WorkoutForm } from "./WorkoutForm";
 
-type Tab = "log" | "splits" | "history" | "progress";
+type Tab = "log" | "splits" | "progress";
 type LogMode = "split" | "custom";
 
 function formatDate(iso: string): string {
@@ -196,6 +202,9 @@ export function WorkoutApp() {
 
   function persistDraft(nextDraft = draftRef.current) {
     if (!nextDraft.title && !expandedDayIdRef.current && logModeRef.current !== "custom") return;
+    if (logModeRef.current === "split" && nextDraft.workoutDate && !isDraftFromToday(nextDraft.workoutDate)) {
+      return;
+    }
     const stored = readStoredDraft();
     writeStoredDraft({
       logMode: logModeRef.current,
@@ -276,7 +285,7 @@ export function WorkoutApp() {
   useEffect(() => {
     if (loading || restoredRef.current) return;
     restoredRef.current = true;
-    const stored = readStoredDraft();
+    const stored = readCurrentStoredDraft();
     if (!stored) return;
     const restored = { ...stored.draft };
     delete restored.id;
@@ -312,7 +321,7 @@ export function WorkoutApp() {
   useEffect(() => {
     if (loading || !restoredRef.current || serverRecoveredRef.current) return;
     serverRecoveredRef.current = true;
-    if (readStoredDraft() || expandedDayId || !activeSplit) return;
+    if (readCurrentStoredDraft() || expandedDayId || !activeSplit) return;
     const today = todayLocalIso();
     const todaySessions = workouts.filter(
       (workout) =>
@@ -356,8 +365,34 @@ export function WorkoutApp() {
       persistDraft();
       void autosaveWorkout({ keepalive: true, flush: true });
     }
+    function expireOvernightSplitDraft() {
+      if (logModeRef.current !== "split") return;
+      const today = todayLocalIso();
+      const stored = readStoredDraft();
+      const liveDate = draftRef.current.workoutDate;
+      const staleLive = Boolean(liveDate) && liveDate !== today;
+      const staleStored = Boolean(stored?.draft.workoutDate) && stored?.draft.workoutDate !== today;
+      if (!staleLive && !staleStored) return;
+      if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+      clearStoredDraft();
+      const fresh = blankDraft();
+      draftRef.current = fresh;
+      expandedDayIdRef.current = null;
+      expandedExerciseKeyRef.current = null;
+      rememberSavedWorkoutId(null);
+      setDraft(fresh);
+      setExpandedDayId(null);
+      setExpandedExerciseKey(null);
+      setSaveStatus(null);
+      baselineRef.current = "";
+      void refresh();
+    }
     function onVisibility() {
-      if (document.visibilityState === "hidden") flush();
+      if (document.visibilityState === "hidden") {
+        flush();
+        return;
+      }
+      if (document.visibilityState === "visible") expireOvernightSplitDraft();
     }
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVisibility);
@@ -370,10 +405,13 @@ export function WorkoutApp() {
   }, []);
 
   function openSplitDay(split: Split, dayId: string) {
-    const stored = readStoredDraft();
+    const stored = readCurrentStoredDraft();
     const day = split.days.find((item) => item.id === dayId);
     const local =
-      stored?.logMode === "split" && stored.expandedDayId === dayId && stored.draft.title
+      stored?.logMode === "split" &&
+      stored.expandedDayId === dayId &&
+      stored.draft.title &&
+      isDraftFromToday(stored.draft.workoutDate)
         ? stored.draft
         : null;
     const daySessions = day ? todaysDayWorkouts(day.name, todayLocalIso()) : [];
@@ -452,7 +490,7 @@ export function WorkoutApp() {
       setSaveStatus(null);
       baselineRef.current = "";
       setMessage(existingId ? "Workout updated." : "Workout saved.");
-      if (logModeRef.current !== "split") setTab("history");
+      if (logModeRef.current !== "split") setTab("progress");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
     } finally {
@@ -501,7 +539,6 @@ export function WorkoutApp() {
             [
               ["log", draft.id ? "Edit" : "Log"],
               ["splits", "Splits"],
-              ["history", "History"],
               ["progress", "Progress"],
             ] as const
           ).map(([id, label]) => (
@@ -673,84 +710,36 @@ export function WorkoutApp() {
           />
         ) : null}
 
-        {!loading && tab === "history" ? (
-          <section className="stack">
-            {workouts.length === 0 ? (
-              <div className="card empty">No workouts yet.</div>
-            ) : (
-              workouts.map((workout) => (
-                <article className="card history-card" key={workout.id}>
-                  <div>
-                    <h2>{workout.title}</h2>
-                    <div className="meta">
-                      {formatDate(workout.workoutDate)} · {workout.exercises.length} exercise
-                      {workout.exercises.length === 1 ? "" : "s"}
-                    </div>
-                  </div>
-                  <div className="detail">
-                    {workout.exercises.map((exercise) => (
-                      <div className="history-exercise" key={exercise.id}>
-                        <strong>{exercise.name}</strong>
-                        <ol className="set-list">
-                          {exercise.sets.map((set, setIndex) => (
-                            <li key={set.id}>
-                              Set {setIndex + 1}. {formatHistorySet(exercise.kind, set)}
-                            </li>
-                          ))}
-                        </ol>
-                      </div>
-                    ))}
-                    {workout.notes ? <p>{workout.notes}</p> : null}
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className="ghost"
-                        onClick={() => {
-                          setDraft(draftFromWorkout(workout));
-                          setLogMode("custom");
-                          setExpandedDayId(null);
-                          setTab("log");
-                          setMessage(null);
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() => {
-                          setDraft(draftFromWorkout(workout, true));
-                          setLogMode("custom");
-                          setExpandedDayId(null);
-                          setTab("log");
-                          setMessage(null);
-                        }}
-                      >
-                        Log again
-                      </button>
-                      <button
-                        type="button"
-                        className="danger"
-                        onClick={() => setPendingDelete(workout)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))
-            )}
-          </section>
+        {!loading && tab === "progress" ? (
+          <ProgressPanel
+            progress={progress}
+            workouts={workouts}
+            formatDate={formatDate}
+            formatSet={formatHistorySet}
+            onEdit={(workout) => {
+              setDraft(draftFromWorkout(workout));
+              setLogMode("custom");
+              setExpandedDayId(null);
+              setTab("log");
+              setMessage(null);
+            }}
+            onLogAgain={(workout) => {
+              setDraft(draftFromWorkout(workout, true));
+              setLogMode("custom");
+              setExpandedDayId(null);
+              setTab("log");
+              setMessage(null);
+            }}
+            onDelete={setPendingDelete}
+          />
         ) : null}
-
-        {!loading && tab === "progress" ? <ProgressPanel progress={progress} /> : null}
       </div>
 
       {pendingDelete ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal">
             <strong>Delete {pendingDelete.title}?</strong>
-            <p className="muted">This removes the workout from your history.</p>
+            <p className="muted">This removes the workout from Past workouts.</p>
             <div className="actions">
               <button type="button" className="chip" onClick={() => setPendingDelete(null)}>
                 Cancel

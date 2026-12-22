@@ -1,3 +1,4 @@
+import { todayLocalIso } from "@/lib/dates";
 import type { DraftWorkout } from "./draft";
 
 const DRAFT_KEY = "trainz.activeDraft";
@@ -21,6 +22,20 @@ export function readStoredDraft(): StoredDraft | null {
   } catch {
     return null;
   }
+}
+
+export function isDraftFromToday(workoutDate: string | undefined, today = todayLocalIso()): boolean {
+  return Boolean(workoutDate) && workoutDate === today;
+}
+
+export function readCurrentStoredDraft(): StoredDraft | null {
+  const stored = readStoredDraft();
+  if (!stored) return null;
+  if (!isDraftFromToday(stored.draft.workoutDate)) {
+    clearStoredDraft();
+    return null;
+  }
+  return stored;
 }
 
 export function writeStoredDraft(value: StoredDraft): void {

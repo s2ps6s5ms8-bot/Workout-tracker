@@ -11,7 +11,7 @@ const geistSans = Geist({
 export const metadata: Metadata = {
   title: "Trainz",
   applicationName: "Trainz",
-  description: "Log workouts, review history, and track personal bests.",
+  description: "Log workouts, review past sessions, and track personal bests.",
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

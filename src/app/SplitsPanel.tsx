@@ -728,7 +728,7 @@ export function SplitsPanel({
           <div className="modal-backdrop" role="dialog" aria-modal="true">
             <div className="modal">
               <strong>Delete {pendingDelete.name}?</strong>
-              <p className="muted">Logged workouts stay in History.</p>
+              <p className="muted">Logged workouts stay in Past workouts.</p>
               <div className="actions">
                 <button type="button" className="chip" onClick={() => setPendingDelete(null)}>
                   Cancel
@@ -834,7 +834,7 @@ export function SplitsPanel({
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal">
             <strong>Delete {pendingDelete.name}?</strong>
-            <p className="muted">Logged workouts stay in History.</p>
+            <p className="muted">Logged workouts stay in Past workouts.</p>
             <div className="actions">
               <button type="button" className="chip" onClick={() => setPendingDelete(null)}>
                 Cancel

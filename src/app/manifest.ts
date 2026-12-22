@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Trainz",
     short_name: "Trainz",
-    description: "Log workouts, review history, and track personal bests.",
+    description: "Log workouts, review past sessions, and track personal bests.",
     start_url: "/",
     display: "standalone",
     background_color: "#111113",
