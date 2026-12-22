@@ -149,6 +149,118 @@ export function draftFromSplitDay(
   };
 }
 
+function setFromSaved(set: {
+  reps: number | null;
+  weightLbs: number | null;
+  durationSeconds: number | null;
+  distanceMiles: number | null;
+}, completed: boolean): DraftSet {
+  return {
+    ...emptySet({
+      reps: set.reps === null ? "" : String(set.reps),
+      weightLbs: set.weightLbs === null ? "" : String(set.weightLbs),
+      durationMin:
+        set.durationSeconds === null ? "" : String(Math.round((set.durationSeconds / 60) * 10) / 10),
+      distanceMiles: set.distanceMiles === null ? "" : String(set.distanceMiles),
+    }),
+    completed,
+  };
+}
+
+function sessionTime(workout: Workout): string {
+  return `${workout.updatedAt}|${workout.createdAt}`;
+}
+
+export function latestDayWorkout(workouts: Workout[]): Workout | null {
+  if (workouts.length === 0) return null;
+  return [...workouts].sort((a, b) => sessionTime(b).localeCompare(sessionTime(a)))[0] ?? null;
+}
+
+export function mergeDayWorkouts(workouts: Workout[]): Workout | null {
+  if (workouts.length === 0) return null;
+  const ordered = [...workouts].sort((a, b) => sessionTime(a).localeCompare(sessionTime(b)));
+  const latest = ordered[ordered.length - 1];
+  const exercises: Workout["exercises"] = [];
+  const indexByName = new Map<string, number>();
+
+  for (const workout of ordered) {
+    for (const exercise of workout.exercises) {
+      const key = exercise.name.trim().toLowerCase();
+      const existingIndex = indexByName.get(key);
+      if (existingIndex === undefined) {
+        indexByName.set(key, exercises.length);
+        exercises.push({
+          ...exercise,
+          sets: exercise.sets.map((set) => ({ ...set })),
+        });
+        continue;
+      }
+      const current = exercises[existingIndex];
+      const sets = [...current.sets];
+      exercise.sets.forEach((set, setIndex) => {
+        sets[setIndex] = { ...set };
+      });
+      exercises[existingIndex] = {
+        ...current,
+        name: exercise.name,
+        kind: exercise.kind,
+        sets,
+      };
+    }
+  }
+
+  const notes =
+    [...ordered].reverse().find((workout) => workout.notes.trim() !== "")?.notes ?? latest.notes;
+
+  return {
+    ...latest,
+    notes,
+    exercises,
+  };
+}
+
+export function hydrateSplitDay(options: {
+  split: Split;
+  dayId: string;
+  recent: RecentExercise[];
+  useLast: boolean;
+  local: DraftWorkout | null;
+  server: Workout | null;
+}): DraftWorkout {
+  const base =
+    options.local ??
+    draftFromSplitDay(options.split, options.dayId, options.recent, options.useLast);
+  if (!options.server) return base;
+
+  const serverByName = new Map(
+    options.server.exercises.map((exercise) => [exercise.name.trim().toLowerCase(), exercise]),
+  );
+
+  return {
+    ...base,
+    title: base.title || options.server.title,
+    workoutDate: base.workoutDate || options.server.workoutDate,
+    notes: base.notes || options.server.notes,
+    exercises: base.exercises.map((exercise) => {
+      const saved = serverByName.get(exercise.name.trim().toLowerCase());
+      if (!saved) return exercise;
+      const sets = exercise.sets.map((set, index) => {
+        const serverSet = saved.sets[index];
+        if (!serverSet) return set;
+        if (set.completed) return set;
+        return {
+          ...setFromSaved(serverSet, true),
+          key: set.key,
+        };
+      });
+      for (let index = exercise.sets.length; index < saved.sets.length; index += 1) {
+        sets.push(setFromSaved(saved.sets[index], true));
+      }
+      return { ...exercise, sets };
+    }),
+  };
+}
+
 export function draftFromWorkout(workout: Workout, asNew = false): DraftWorkout {
   return {
     id: asNew ? undefined : workout.id,

@@ -178,6 +178,54 @@ export async function createWorkout(owner: string, input: WorkoutInput): Promise
   return workout;
 }
 
+const dayUpsertLocks = new Map<string, Promise<void>>();
+
+async function withDayUpsertLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const previous = dayUpsertLocks.get(key) ?? Promise.resolve();
+  let release: () => void = () => undefined;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  dayUpsertLocks.set(
+    key,
+    previous.then(() => current).catch(() => current),
+  );
+  await previous.catch(() => undefined);
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
+export async function findLatestWorkoutForDay(
+  owner: string,
+  title: string,
+  workoutDate: string,
+): Promise<Workout | null> {
+  const rows = await sql<{ id: string }>(
+    `select id from workouts
+     where owner = $1 and lower(title) = lower($2) and workout_date = $3::date
+     order by updated_at desc, created_at desc
+     limit 1`,
+    [owner, title, workoutDate],
+  );
+  if (!rows[0]) return null;
+  return getWorkout(owner, rows[0].id);
+}
+
+export async function upsertDayWorkout(owner: string, input: WorkoutInput): Promise<Workout> {
+  const key = `${owner}|${input.workoutDate}|${input.title.trim().toLowerCase()}`;
+  return withDayUpsertLock(key, async () => {
+    const existing = await findLatestWorkoutForDay(owner, input.title, input.workoutDate);
+    if (existing) {
+      const updated = await updateWorkout(owner, existing.id, input);
+      if (updated) return updated;
+    }
+    return createWorkout(owner, input);
+  });
+}
+
 export async function updateWorkout(
   owner: string,
   id: string,
