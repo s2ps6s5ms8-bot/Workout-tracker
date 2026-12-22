@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
+import { APPLE_TOUCH_ICON_DATA_URI } from "./apple-touch-icon-data";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,7 +19,6 @@ export const metadata: Metadata = {
       { url: "/icon-192.png", type: "image/png", sizes: "192x192" },
       { url: "/icon-512.png", type: "image/png", sizes: "512x512" },
     ],
-    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
     shortcut: "/favicon.png",
   },
   appleWebApp: {
@@ -42,6 +42,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      <head>
+        <link
+          rel="apple-touch-icon"
+          sizes="180x180"
+          href={APPLE_TOUCH_ICON_DATA_URI}
+        />
+        <link
+          rel="apple-touch-icon-precomposed"
+          sizes="180x180"
+          href={APPLE_TOUCH_ICON_DATA_URI}
+        />
+      </head>
       <body className={geistSans.variable}>{children}</body>
     </html>
   );
