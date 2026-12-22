@@ -490,12 +490,103 @@ textarea {
   letter-spacing: -0.04em;
 }
 
+.muscle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.muscle-card {
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.muscle-row {
+  width: 100%;
+  min-height: 56px;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.muscle-row strong {
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.muscle-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.muscle-change {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.status-pill.progressing {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.status-pill.plateaued {
+  background: #f4ead3;
+  color: #8a6230;
+}
+
+.status-pill.declining {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status-pill.baseline,
+.status-pill.none {
+  background: #efeae1;
+  color: var(--muted);
+}
+
+.muscle-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 14px 14px;
+}
+
+.muscle-exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
 .bars {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 48px;
-  margin-top: 8px;
+  height: 36px;
+  margin-top: 4px;
 }
 
 .bar {

@@ -12,6 +12,7 @@ import {
   setFromDraft,
   type DraftWorkout,
 } from "./draft";
+import { ProgressPanel } from "./ProgressPanel";
 import { SplitsPanel } from "./SplitsPanel";
 import { WorkoutForm } from "./WorkoutForm";
 
@@ -440,73 +441,7 @@ export function WorkoutApp() {
           </section>
         ) : null}
 
-        {!loading && tab === "progress" ? (
-          <section className="stack">
-            <div className="stats">
-              <div className="stat">
-                <strong>{progress?.workoutsThisWeek ?? 0}</strong>
-                <span className="muted">This week</span>
-              </div>
-              <div className="stat">
-                <strong>{progress?.totalWorkouts ?? 0}</strong>
-                <span className="muted">Total</span>
-              </div>
-              <div className="stat">
-                <strong>{progress?.currentStreak ?? 0}</strong>
-                <span className="muted">Day streak</span>
-              </div>
-            </div>
-            {!progress || progress.exercises.length === 0 ? (
-              <div className="card empty">Personal bests appear after you log a workout.</div>
-            ) : (
-              progress.exercises.map((exercise) => {
-                const max = Math.max(...exercise.history.map((point) => point.value), 1);
-                return (
-                  <article className="card progress-card" key={exercise.name}>
-                    <div className="spread">
-                      <h2>{exercise.name}</h2>
-                      <span className="meta">
-                        {exercise.sessions} session{exercise.sessions === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                    <p className="meta">
-                      {exercise.kind === "cardio"
-                        ? [
-                            exercise.bestDistanceMiles !== null
-                              ? `Best ${exercise.bestDistanceMiles} mi`
-                              : null,
-                            exercise.bestDurationSeconds !== null
-                              ? `Longest ${formatDuration(exercise.bestDurationSeconds)}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" · ") || "No cardio best yet"
-                        : exercise.bestWeightLbs
-                          ? `Best ${exercise.bestWeightLbs} lbs${
-                              exercise.bestReps !== null ? ` × ${exercise.bestReps}` : ""
-                            }`
-                          : exercise.bestReps
-                            ? `Best ${exercise.bestReps} reps`
-                            : "No best yet"}
-                    </p>
-                    {exercise.history.length > 1 ? (
-                      <div className="bars" aria-hidden="true">
-                        {exercise.history.map((point) => (
-                          <div
-                            key={`${point.date}-${point.value}`}
-                            className="bar"
-                            title={`${point.date}: ${point.value}`}
-                            style={{ height: `${Math.max(12, (point.value / max) * 100)}%` }}
-                          />
-                        ))}
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })
-            )}
-          </section>
-        ) : null}
+        {!loading && tab === "progress" ? <ProgressPanel progress={progress} /> : null}
       </div>
 
       {pendingDelete ? (

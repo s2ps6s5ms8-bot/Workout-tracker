@@ -2,6 +2,8 @@ import { sql } from "./db";
 import type {
   ExerciseKind,
   ExerciseProgress,
+  MuscleGroupProgress,
+  ProgressStatus,
   ProgressSummary,
   RecentExercise,
   SetInput,
@@ -9,6 +11,7 @@ import type {
   WorkoutInput,
 } from "./types";
 import { addDays, isIsoDate, mondayOfWeek } from "./dates";
+import { MUSCLE_GROUPS, muscleGroupFor } from "./muscles";
 
 type WorkoutRow = {
   id: string;
@@ -238,9 +241,32 @@ function setScore(kind: ExerciseKind, set: SetInput): number | null {
     if (set.durationSeconds && set.durationSeconds > 0) return set.durationSeconds;
     return null;
   }
-  if (set.weightLbs && set.weightLbs > 0) return set.weightLbs;
-  if (set.reps && set.reps > 0) return set.reps;
+  const weight = set.weightLbs ?? 0;
+  const reps = set.reps ?? 0;
+  if (weight > 0 && reps > 0) return weight * (1 + reps / 30);
+  if (weight > 0) return weight;
+  if (reps > 0) return reps;
   return null;
+}
+
+function roundPct(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function statusFromChange(changePct: number | null, sessions: number): ProgressStatus {
+  if (sessions <= 0) return "none";
+  if (sessions === 1 || changePct === null) return "baseline";
+  if (changePct > 1.5) return "progressing";
+  if (changePct < -1.5) return "declining";
+  return "plateaued";
+}
+
+function changeFromHistory(history: { value: number }[]): number | null {
+  if (history.length < 2) return null;
+  const previous = history[history.length - 2]?.value ?? 0;
+  const latest = history[history.length - 1]?.value ?? 0;
+  if (previous <= 0) return null;
+  return roundPct(((latest - previous) / previous) * 100);
 }
 
 export async function progressSummary(owner: string, today: string): Promise<ProgressSummary> {
@@ -270,12 +296,15 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
       const current = byName.get(key) ?? {
         name: exercise.name,
         kind: exercise.kind,
+        muscleGroup: muscleGroupFor(exercise.name, exercise.kind),
         sessions: 0,
         bestWeightLbs: null,
         bestReps: null,
         bestDurationSeconds: null,
         bestDistanceMiles: null,
         lastDate: workout.workoutDate,
+        changePct: null,
+        status: "none" as ProgressStatus,
         history: [],
       };
       current.sessions += 1;
@@ -327,16 +356,52 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
   }
 
   const exercises = [...byName.values()]
-    .map((exercise) => ({
-      ...exercise,
-      history: exercise.history.slice(-8),
-    }))
+    .map((exercise) => {
+      const history = exercise.history.slice(-8);
+      const changePct = changeFromHistory(history);
+      return {
+        ...exercise,
+        history,
+        changePct,
+        status: statusFromChange(changePct, exercise.sessions),
+      };
+    })
     .sort((a, b) => b.lastDate.localeCompare(a.lastDate) || a.name.localeCompare(b.name));
+
+  const grouped = new Map<string, ExerciseProgress[]>();
+  for (const exercise of exercises) {
+    const list = grouped.get(exercise.muscleGroup) ?? [];
+    list.push(exercise);
+    grouped.set(exercise.muscleGroup, list);
+  }
+
+  const muscleGroups: MuscleGroupProgress[] = [];
+  for (const name of MUSCLE_GROUPS) {
+    muscleGroups.push(summarizeGroup(name, grouped.get(name) ?? []));
+  }
+  const other = grouped.get("Other / Cardio") ?? [];
+  if (other.length > 0) muscleGroups.push(summarizeGroup("Other / Cardio", other));
 
   return {
     workoutsThisWeek,
     totalWorkouts: workouts.length,
     currentStreak,
     exercises,
+    muscleGroups,
+  };
+}
+
+function summarizeGroup(name: string, exercises: ExerciseProgress[]): MuscleGroupProgress {
+  const comparable = exercises.filter((exercise) => exercise.changePct !== null);
+  const changePct =
+    comparable.length === 0
+      ? null
+      : roundPct(comparable.reduce((sum, exercise) => sum + (exercise.changePct ?? 0), 0) / comparable.length);
+  const sessions = exercises.reduce((max, exercise) => Math.max(max, exercise.sessions), 0);
+  return {
+    name,
+    changePct,
+    status: exercises.length === 0 ? "none" : statusFromChange(changePct, comparable.length > 0 ? 2 : sessions),
+    exercises: [...exercises].sort((a, b) => a.name.localeCompare(b.name)),
   };
 }

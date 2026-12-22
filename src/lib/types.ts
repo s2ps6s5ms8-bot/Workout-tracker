@@ -64,16 +64,28 @@ export type LibraryPayload = {
   recent: RecentExercise[];
 };
 
+export type ProgressStatus = "progressing" | "plateaued" | "declining" | "baseline" | "none";
+
 export type ExerciseProgress = {
   name: string;
   kind: ExerciseKind;
+  muscleGroup: string;
   sessions: number;
   bestWeightLbs: number | null;
   bestReps: number | null;
   bestDurationSeconds: number | null;
   bestDistanceMiles: number | null;
   lastDate: string;
+  changePct: number | null;
+  status: ProgressStatus;
   history: { date: string; value: number }[];
+};
+
+export type MuscleGroupProgress = {
+  name: string;
+  changePct: number | null;
+  status: ProgressStatus;
+  exercises: ExerciseProgress[];
 };
 
 export type ProgressSummary = {
@@ -81,6 +93,7 @@ export type ProgressSummary = {
   totalWorkouts: number;
   currentStreak: number;
   exercises: ExerciseProgress[];
+  muscleGroups: MuscleGroupProgress[];
 };
 
 export type SplitDayInput = {
