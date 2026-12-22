@@ -1063,11 +1063,13 @@ textarea {
   gap: 16px;
   background: #0a0b0e;
   overflow: hidden;
+  transform: translateZ(0);
+  will-change: transform, opacity;
 }
 
 .launch-splash.exit {
   pointer-events: none;
-  animation: launch-splash-out 450ms ease forwards;
+  animation: launch-splash-out 400ms ease both;
 }
 
 .launch-splash-stage {
@@ -1076,6 +1078,17 @@ textarea {
   height: 88px;
   display: grid;
   place-items: center;
+}
+
+.launch-splash-glow,
+.launch-splash-ring,
+.launch-splash-mark,
+.launch-splash-word,
+.launch-splash-bar,
+.launch-splash-tag,
+.launch-splash-tag::after {
+  opacity: 0;
+  will-change: transform, opacity;
 }
 
 .launch-splash-glow {
@@ -1088,7 +1101,6 @@ textarea {
   background: radial-gradient(circle, rgba(59, 130, 246, 0.34) 0%, rgba(59, 130, 246, 0) 70%);
   filter: blur(8px);
   transform: translate(-50%, -50%);
-  animation: launch-glow-in 700ms ease both;
 }
 
 .launch-splash-ring {
@@ -1101,7 +1113,6 @@ textarea {
   border-radius: 50%;
   border: 1.5px solid rgba(59, 130, 246, 0.85);
   box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
-  animation: launch-ring-pulse 700ms ease-out 40ms both;
 }
 
 .launch-splash-mark {
@@ -1110,7 +1121,6 @@ textarea {
   height: 88px;
   border-radius: 22px;
   overflow: hidden;
-  animation: launch-mark-in 450ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
 }
 
 .launch-splash-mark img {
@@ -1125,7 +1135,6 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  animation: launch-word-in 400ms ease 350ms both;
 }
 
 .launch-splash-word strong {
@@ -1142,7 +1151,6 @@ textarea {
   background: #3b82f6;
   box-shadow: 0 0 10px rgba(59, 130, 246, 0.7);
   transform-origin: center;
-  animation: launch-bar-sweep 400ms ease 520ms both;
 }
 
 .launch-splash-tag {
@@ -1151,20 +1159,57 @@ textarea {
   color: #f5f7fa;
   font-size: 0.92rem;
   font-weight: 650;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.08em;
   text-transform: none;
-  animation: launch-tag-in 600ms ease 750ms both;
 }
 
 .launch-splash-tag::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 20%, rgba(59, 130, 246, 0.0) 35%, rgba(255, 255, 255, 0.85) 50%, rgba(59, 130, 246, 0.55) 62%, transparent 78%);
+  background: linear-gradient(105deg, transparent 20%, rgba(59, 130, 246, 0) 35%, rgba(255, 255, 255, 0.85) 50%, rgba(59, 130, 246, 0.55) 62%, transparent 78%);
   transform: translateX(-120%);
-  animation: launch-tag-shimmer 700ms ease 980ms both;
   mix-blend-mode: screen;
   pointer-events: none;
+}
+
+.launch-splash.started .launch-splash-glow {
+  animation: launch-glow-in 700ms ease both;
+}
+
+.launch-splash.started .launch-splash-ring {
+  animation: launch-ring-pulse 700ms ease-out 40ms both;
+}
+
+.launch-splash.started .launch-splash-mark {
+  animation: launch-mark-in 450ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
+}
+
+.launch-splash.started .launch-splash-word {
+  animation: launch-word-in 400ms ease 350ms both;
+}
+
+.launch-splash.started .launch-splash-bar {
+  animation: launch-bar-sweep 400ms ease 520ms both;
+}
+
+.launch-splash.started .launch-splash-tag {
+  animation: launch-tag-in 600ms ease 750ms both;
+}
+
+.launch-splash.started .launch-splash-tag::after {
+  animation: launch-tag-shimmer 700ms ease 980ms both;
+}
+
+.launch-splash.paused .launch-splash-glow,
+.launch-splash.paused .launch-splash-ring,
+.launch-splash.paused .launch-splash-mark,
+.launch-splash.paused .launch-splash-word,
+.launch-splash.paused .launch-splash-bar,
+.launch-splash.paused .launch-splash-tag,
+.launch-splash.paused .launch-splash-tag::after,
+.launch-splash.paused.exit {
+  animation-play-state: paused;
 }
 
 @keyframes launch-mark-in {
@@ -1196,12 +1241,10 @@ textarea {
 @keyframes launch-tag-in {
   from {
     opacity: 0;
-    letter-spacing: 0.42em;
     transform: translateY(8px);
   }
   to {
     opacity: 1;
-    letter-spacing: 0.08em;
     transform: translateY(0);
   }
 }
@@ -1260,6 +1303,10 @@ textarea {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .launch-splash {
+    display: none;
+  }
+
   .launch-splash,
   .launch-splash-glow,
   .launch-splash-ring,
