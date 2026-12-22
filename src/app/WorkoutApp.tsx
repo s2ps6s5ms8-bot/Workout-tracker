@@ -20,6 +20,7 @@ import {
   isDraftFromToday,
   readCurrentStoredDraft,
   readStoredDraft,
+  storedDraftDayId,
   writeStoredDraft,
 } from "./draft-store";
 import { LaunchSplash } from "./LaunchSplash";
@@ -92,6 +93,7 @@ export function WorkoutApp() {
   const draftRef = useRef(draft);
   const expandedDayIdRef = useRef(expandedDayId);
   const expandedExerciseKeyRef = useRef(expandedExerciseKey);
+  const draftDayIdRef = useRef<string | null>(null);
   const logModeRef = useRef(logMode);
   const autosaveTimer = useRef<number | null>(null);
   const savedWorkoutIdRef = useRef(savedWorkoutId);
@@ -209,10 +211,14 @@ export function WorkoutApp() {
       return;
     }
     const stored = readStoredDraft();
+    const draftDayId =
+      expandedDayIdRef.current ?? draftDayIdRef.current ?? storedDraftDayId(stored);
+    draftDayIdRef.current = draftDayId;
     writeStoredDraft({
       logMode: logModeRef.current,
-      expandedDayId: expandedDayIdRef.current ?? stored?.expandedDayId ?? null,
-      expandedExerciseKey: expandedExerciseKeyRef.current,
+      draftDayId,
+      expandedDayId: draftDayId,
+      expandedExerciseKey: expandedDayIdRef.current ? expandedExerciseKeyRef.current : null,
       savedWorkoutId: savedWorkoutIdRef.current ?? nextDraft.id ?? null,
       draft: nextDraft,
     });
@@ -292,9 +298,10 @@ export function WorkoutApp() {
     if (!stored) return;
     const restored = { ...stored.draft };
     delete restored.id;
+    const storedDayId = storedDraftDayId(stored);
     const day = splits
       .flatMap((split) => split.days.map((item) => ({ split, day: item })))
-      .find((item) => item.day.id === stored.expandedDayId);
+      .find((item) => item.day.id === storedDayId);
     const dayName = day?.day.name ?? restored.title;
     const daySessions = todaysDayWorkouts(dayName, restored.workoutDate);
     const server = mergeDayWorkouts(daySessions);
@@ -310,9 +317,10 @@ export function WorkoutApp() {
         })
       : restored;
     const savedId = latest?.id ?? stored.savedWorkoutId ?? server?.id ?? null;
+    draftDayIdRef.current = storedDayId;
     setLogMode(stored.logMode);
-    setExpandedDayId(stored.expandedDayId);
-    setExpandedExerciseKey(stored.expandedExerciseKey ?? null);
+    setExpandedDayId(null);
+    setExpandedExerciseKey(null);
     setDraft(merged);
     rememberSavedWorkoutId(savedId);
     setSaveStatus(savedId ? "saved" : null);
@@ -345,8 +353,10 @@ export function WorkoutApp() {
       local: null,
       server,
     });
+    draftDayIdRef.current = day.id;
     setLogMode("split");
-    setExpandedDayId(day.id);
+    setExpandedDayId(null);
+    setExpandedExerciseKey(null);
     setDraft(hydrated);
     rememberSavedWorkoutId(latestDayWorkout(daySessions)?.id ?? latest.id);
     setSaveStatus("saved");
@@ -382,6 +392,7 @@ export function WorkoutApp() {
       draftRef.current = fresh;
       expandedDayIdRef.current = null;
       expandedExerciseKeyRef.current = null;
+      draftDayIdRef.current = null;
       rememberSavedWorkoutId(null);
       setDraft(fresh);
       setExpandedDayId(null);
@@ -412,7 +423,7 @@ export function WorkoutApp() {
     const day = split.days.find((item) => item.id === dayId);
     const local =
       stored?.logMode === "split" &&
-      stored.expandedDayId === dayId &&
+      storedDraftDayId(stored) === dayId &&
       stored.draft.title &&
       isDraftFromToday(stored.draft.workoutDate)
         ? stored.draft
@@ -429,9 +440,10 @@ export function WorkoutApp() {
       server,
     });
     const savedId = latest?.id ?? (local ? stored?.savedWorkoutId : null) ?? server?.id ?? null;
+    draftDayIdRef.current = dayId;
     setLogMode("split");
     setExpandedDayId(dayId);
-    setExpandedExerciseKey(local ? stored?.expandedExerciseKey ?? null : null);
+    setExpandedExerciseKey(null);
     setDraft(nextDraft);
     rememberSavedWorkoutId(savedId);
     baselineRef.current = local || server ? "restored" : draftFingerprint(nextDraft);
@@ -486,6 +498,7 @@ export function WorkoutApp() {
       if (!response.ok) throw new Error(await readError(response));
       await refresh();
       clearStoredDraft();
+      draftDayIdRef.current = null;
       setDraft(blankDraft());
       rememberSavedWorkoutId(null);
       setExpandedDayId(null);

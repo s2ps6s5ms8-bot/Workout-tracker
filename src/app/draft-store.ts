@@ -5,11 +5,16 @@ const DRAFT_KEY = "trainz.activeDraft";
 
 export type StoredDraft = {
   logMode: "split" | "custom";
+  draftDayId?: string | null;
   expandedDayId: string | null;
   expandedExerciseKey: string | null;
   savedWorkoutId: string | null;
   draft: DraftWorkout;
 };
+
+export function storedDraftDayId(stored: StoredDraft | null | undefined): string | null {
+  return stored?.draftDayId ?? stored?.expandedDayId ?? null;
+}
 
 export function readStoredDraft(): StoredDraft | null {
   if (typeof window === "undefined") return null;
