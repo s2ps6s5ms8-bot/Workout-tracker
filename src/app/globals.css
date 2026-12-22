@@ -660,6 +660,174 @@ textarea {
   padding: 2px 0 4px;
 }
 
+.splits-panel {
+  gap: 8px;
+}
+
+.split-fold {
+  padding: 0;
+  overflow: hidden;
+}
+
+.split-fold.open {
+  border-color: var(--line-strong);
+}
+
+.split-fold-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 0;
+}
+
+.split-fold-toggle {
+  flex: 1;
+  min-width: 0;
+  min-height: 64px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  padding: 10px 4px 10px 14px;
+  text-align: left;
+}
+
+.split-fold-toggle strong {
+  font-size: 1.05rem;
+  letter-spacing: -0.03em;
+}
+
+.split-fold-meta {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.split-new-toggle,
+.split-saved-toggle {
+  width: 100%;
+  min-height: 52px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+}
+
+.split-saved-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.split-chevron {
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding-right: 4px;
+}
+
+.split-fold-head .split-chevron {
+  padding-right: 6px;
+}
+
+.split-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 10px 10px;
+  animation: split-fold-in 180ms ease;
+}
+
+.split-day-preview {
+  width: 100%;
+  border: 1px solid var(--line-nested);
+  border-radius: 12px;
+  background: var(--bg-nested);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+.split-day-preview.static {
+  cursor: default;
+}
+
+.split-day-preview-head {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.split-day-preview-head span,
+.split-day-exercises {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.split-presets {
+  gap: 6px;
+}
+
+.split-preset {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line-nested);
+  border-radius: 12px;
+  background: var(--bg-nested);
+  color: var(--ink);
+  text-align: left;
+  padding: 0 12px;
+  font-weight: 650;
+}
+
+.splits-saved-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 2px 0;
+}
+
+.split-saved-actions {
+  padding: 0 10px 10px;
+}
+
+.split-delete-quiet {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+@keyframes split-fold-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .split-fold-body {
+    animation: none;
+  }
+}
+
 .session-line {
   position: relative;
   display: flex;

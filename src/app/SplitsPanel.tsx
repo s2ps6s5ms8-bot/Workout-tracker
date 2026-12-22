@@ -180,7 +180,11 @@ export function SplitsPanel({
   const [draft, setDraft] = useState<DraftSplit | null>(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<Split | null>(null);
+  const [activeOpen, setActiveOpen] = useState(false);
+  const [newSplitOpen, setNewSplitOpen] = useState(false);
+  const [peekSplitId, setPeekSplitId] = useState<string | null>(null);
   const active = splits.find((split) => split.isActive) ?? null;
+  const savedSplits = splits.filter((split) => !split.isActive);
 
   const libraryNames = useMemo(
     () => [
@@ -723,6 +727,18 @@ export function SplitsPanel({
         <button type="button" className="primary" disabled={saving} onClick={saveDraft}>
           {saving ? "Saving…" : "Save split"}
         </button>
+        {draft.id ? (
+          <button
+            type="button"
+            className="danger split-delete-quiet"
+            onClick={() => {
+              const current = splits.find((split) => split.id === draft.id);
+              if (current) setPendingDelete(current);
+            }}
+          >
+            Delete split
+          </button>
+        ) : null}
 
         {pendingDelete ? (
           <div className="modal-backdrop" role="dialog" aria-modal="true">
@@ -744,91 +760,159 @@ export function SplitsPanel({
     );
   }
 
+  function openBuilder(next: DraftSplit) {
+    setNewSplitOpen(false);
+    setDraft(next);
+  }
+
+  function dayCountLabel(count: number) {
+    return `${count} day${count === 1 ? "" : "s"}`;
+  }
+
   return (
-    <section className="stack">
+    <section className="stack splits-panel">
       {active ? (
-        <div className="card stack">
-          <div className="spread">
-            <div>
-              <strong>Active split</strong>
-              <h2>{active.name}</h2>
-            </div>
-            <button type="button" className="chip" onClick={() => setDraft(draftFromSplit(active))}>
+        <div className={`card split-fold${activeOpen ? " open" : ""}`}>
+          <div className="split-fold-head">
+            <button
+              type="button"
+              className="split-fold-toggle"
+              aria-expanded={activeOpen}
+              onClick={() => setActiveOpen((open) => !open)}
+            >
+              <span className="eyebrow">Active split</span>
+              <strong>{active.name}</strong>
+              <span className="split-fold-meta">{dayCountLabel(active.days.length)}</span>
+            </button>
+            <button
+              type="button"
+              className="chip"
+              onClick={(event) => {
+                event.stopPropagation();
+                setDraft(draftFromSplit(active));
+              }}
+            >
               Edit
             </button>
+            <span className="split-chevron" aria-hidden="true">
+              {activeOpen ? "▴" : "▾"}
+            </span>
           </div>
-          <div className="day-grid">
-            {active.days.map((day) => (
-              <button
-                key={day.id}
-                type="button"
-                className="day-start"
-                onClick={() => onStartDay(active, day.id)}
-              >
-                <strong>{day.name}</strong>
-                <span>
-                  {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
-                </span>
+          {activeOpen ? (
+            <div className="split-fold-body">
+              {active.days.map((day) => (
+                <button
+                  key={day.id}
+                  type="button"
+                  className="split-day-preview"
+                  onClick={() => onStartDay(active, day.id)}
+                >
+                  <span className="split-day-preview-head">
+                    <strong>{day.name}</strong>
+                    <span>
+                      {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  <span className="split-day-exercises">
+                    {day.exercises.map((exercise) => exercise.name).join(" · ") || "No exercises yet"}
+                  </span>
+                </button>
+              ))}
+              <button type="button" className="danger split-delete-quiet" onClick={() => setPendingDelete(active)}>
+                Delete
               </button>
-            ))}
-          </div>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="card empty">No active split yet.</div>
       )}
 
-      <div className="card stack">
-        <strong>New split</strong>
-        <div className="chips">
-          {SPLIT_TEMPLATES.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              className="chip"
-              onClick={() => setDraft(draftFromInput(template.split))}
-            >
-              {template.label}
+      <div className={`card split-fold${newSplitOpen ? " open" : ""}`}>
+        <button
+          type="button"
+          className="split-fold-toggle split-new-toggle"
+          aria-expanded={newSplitOpen}
+          onClick={() => setNewSplitOpen((open) => !open)}
+        >
+          <strong>+ New split</strong>
+          <span className="split-chevron" aria-hidden="true">
+            {newSplitOpen ? "▴" : "▾"}
+          </span>
+        </button>
+        {newSplitOpen ? (
+          <div className="split-fold-body split-presets">
+            {SPLIT_TEMPLATES.map((template) => (
+              <button
+                key={template.id}
+                type="button"
+                className="split-preset"
+                onClick={() => openBuilder(draftFromInput(template.split))}
+              >
+                {template.label}
+              </button>
+            ))}
+            <button type="button" className="split-preset" onClick={() => openBuilder(draftFromInput(blankSplit()))}>
+              Custom split
             </button>
-          ))}
-          <button type="button" className="chip" onClick={() => setDraft(draftFromInput(blankSplit()))}>
-            Custom split
-          </button>
-        </div>
+          </div>
+        ) : null}
       </div>
 
-      <div className="stack">
-        <strong>Saved splits</strong>
-        {splits.length === 0 ? (
-          <div className="card empty">No saved splits yet.</div>
-        ) : (
-          splits.map((split) => (
-            <article className="card stack" key={split.id}>
-              <div className="spread">
-                <div>
-                  <h2>{split.name}</h2>
-                  <div className="meta">
-                    {split.days.map((day) => day.name).join(" · ")}
-                    {split.isActive ? " · Active" : ""}
+      {savedSplits.length > 0 ? (
+        <div className="stack">
+          <strong className="splits-saved-label">Saved splits</strong>
+          {savedSplits.map((split) => {
+            const open = peekSplitId === split.id;
+            return (
+              <article className={`card split-fold${open ? " open" : ""}`} key={split.id}>
+                <button
+                  type="button"
+                  className="split-fold-toggle split-saved-toggle"
+                  aria-expanded={open}
+                  onClick={() => setPeekSplitId((current) => (current === split.id ? null : split.id))}
+                >
+                  <span className="split-saved-copy">
+                    <strong>{split.name}</strong>
+                    <span className="split-fold-meta">{dayCountLabel(split.days.length)}</span>
+                  </span>
+                  <span className="split-chevron" aria-hidden="true">
+                    {open ? "▴" : "▾"}
+                  </span>
+                </button>
+                {open ? (
+                  <div className="split-fold-body">
+                    {split.days.map((day) => (
+                      <div className="split-day-preview static" key={day.id}>
+                        <span className="split-day-preview-head">
+                          <strong>{day.name}</strong>
+                          <span>
+                            {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
+                          </span>
+                        </span>
+                        <span className="split-day-exercises">
+                          {day.exercises.map((exercise) => exercise.name).join(" · ") || "No exercises yet"}
+                        </span>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              </div>
-              <div className="actions">
-                {split.isActive ? null : (
+                ) : null}
+                <div className="actions split-saved-actions">
                   <button type="button" className="ghost" onClick={() => activate(split.id)}>
-                    Use this split
+                    Set active
                   </button>
-                )}
-                <button type="button" className="chip" onClick={() => setDraft(draftFromSplit(split))}>
-                  Edit
-                </button>
-                <button type="button" className="danger" onClick={() => setPendingDelete(split)}>
-                  Delete
-                </button>
-              </div>
-            </article>
-          ))
-        )}
-      </div>
+                  <button type="button" className="chip" onClick={() => setDraft(draftFromSplit(split))}>
+                    Edit
+                  </button>
+                  <button type="button" className="danger" onClick={() => setPendingDelete(split)}>
+                    Delete
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : null}
 
       {pendingDelete ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
