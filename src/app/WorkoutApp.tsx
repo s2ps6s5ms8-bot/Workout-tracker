@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { todayLocalIso } from "@/lib/dates";
 import {
@@ -398,8 +399,18 @@ export function WorkoutApp() {
       <div className="shell">
         <header className="topbar">
           <div className="brand">
-            <h1>Trainz</h1>
-            <p>{viewer}</p>
+            <Image
+              className="brand-mark"
+              src="/icon-192.png"
+              alt=""
+              width={40}
+              height={40}
+              priority
+            />
+            <div className="brand-copy">
+              <h1>Trainz</h1>
+              <p>{viewer}</p>
+            </div>
           </div>
         </header>
 
