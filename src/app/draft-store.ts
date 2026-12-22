@@ -5,6 +5,7 @@ const DRAFT_KEY = "trainz.activeDraft";
 export type StoredDraft = {
   logMode: "split" | "custom";
   expandedDayId: string | null;
+  expandedExerciseKey: string | null;
   savedWorkoutId: string | null;
   draft: DraftWorkout;
 };

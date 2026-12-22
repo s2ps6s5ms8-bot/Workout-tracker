@@ -53,6 +53,8 @@ export function WorkoutForm({
   compactSets = false,
   saveStatus = null,
   finishLabel,
+  openExerciseKey = null,
+  onOpenExercise,
   onSave,
 }: {
   draft: DraftWorkout;
@@ -67,10 +69,21 @@ export function WorkoutForm({
   compactSets?: boolean;
   saveStatus?: "saving" | "saved" | null;
   finishLabel?: string;
+  openExerciseKey?: string | null;
+  onOpenExercise?: (key: string | null) => void;
   onSave: () => void;
 }) {
   const [openSet, setOpenSet] = useState<{ exerciseKey: string; setKey: string } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [localExerciseKey, setLocalExerciseKey] = useState<string | null>(openExerciseKey);
+
+  const expandedExerciseKey = onOpenExercise ? openExerciseKey : localExerciseKey;
+
+  function setExpandedExercise(key: string | null) {
+    setLocalExerciseKey(key);
+    onOpenExercise?.(key);
+    setOpenSet(null);
+  }
 
   function finishSet(exercise: DraftExercise, setKey: string) {
     updateSet(exercise.key, setKey, { completed: true });
@@ -232,8 +245,54 @@ export function WorkoutForm({
           !findLibraryExercise(customName) &&
           !(library?.savedExercises ?? []).some((item) => namesMatch(item.name, customName));
 
+        const doneCount = exercise.sets.filter((set) => set.completed).length;
+        const allDone = exercise.sets.length > 0 && doneCount === exercise.sets.length;
+        const exerciseOpen = !compactSets || expandedExerciseKey === exercise.key;
+
+        if (compactSets && !exerciseOpen) {
+          return (
+            <button
+              type="button"
+              className="exercise-fold"
+              key={exercise.key}
+              aria-expanded={false}
+              onClick={() => setExpandedExercise(exercise.key)}
+            >
+              <strong>{exercise.name || "Exercise"}</strong>
+              <span className="exercise-fold-meta">
+                <span className={`set-count${allDone ? " done" : ""}`}>
+                  {doneCount}/{exercise.sets.length}
+                  {allDone ? " ✓" : ""}
+                </span>
+                <span className="set-chevron" aria-hidden="true">
+                  ▾
+                </span>
+              </span>
+            </button>
+          );
+        }
+
         return (
           <article className="exercise" key={exercise.key}>
+            {compactSets ? (
+              <button
+                type="button"
+                className="exercise-fold open"
+                aria-expanded={true}
+                onClick={() => setExpandedExercise(null)}
+              >
+                <strong>{exercise.name || "Exercise"}</strong>
+                <span className="exercise-fold-meta">
+                  <span className={`set-count${allDone ? " done" : ""}`}>
+                    {doneCount}/{exercise.sets.length}
+                    {allDone ? " ✓" : ""}
+                  </span>
+                  <span className="set-chevron open" aria-hidden="true">
+                    ▾
+                  </span>
+                </span>
+              </button>
+            ) : null}
             <div className="spread">
               <label className="field exercise-name-field">
                 Exercise
@@ -643,12 +702,14 @@ export function WorkoutForm({
       <button
         type="button"
         className={compactSets ? "text-btn" : "ghost"}
-        onClick={() =>
+        onClick={() => {
+          const next = emptyExercise();
           setDraft((current) => ({
             ...current,
-            exercises: [...current.exercises, emptyExercise()],
-          }))
-        }
+            exercises: [...current.exercises, next],
+          }));
+          if (compactSets) setExpandedExercise(next.key);
+        }}
       >
         {compactSets ? "+ Add exercise" : "Add exercise"}
       </button>

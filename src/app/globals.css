@@ -519,9 +519,74 @@ textarea {
   text-align: left;
 }
 
+.day-start.prominent {
+  min-height: 72px;
+  padding: 16px 16px;
+  border-radius: 16px;
+}
+
+.day-start strong {
+  font-size: 1.02rem;
+  letter-spacing: -0.02em;
+}
+
+.day-start.prominent strong {
+  font-size: 1.12rem;
+  font-weight: 750;
+}
+
 .day-start span {
   opacity: 0.88;
   font-size: 0.84rem;
+}
+
+.exercise-fold {
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-elev);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 14px;
+  text-align: left;
+}
+
+.exercise-fold strong {
+  font-size: 1rem;
+  letter-spacing: -0.02em;
+}
+
+.exercise-fold.open {
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+  margin-bottom: -2px;
+}
+
+.exercise-fold-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-count {
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #efeae1;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+}
+
+.set-count.done {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .day-accordion.open .day-start {

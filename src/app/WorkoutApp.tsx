@@ -62,6 +62,7 @@ export function WorkoutApp() {
   const [tab, setTab] = useState<Tab>("log");
   const [logMode, setLogMode] = useState<LogMode>("split");
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
+  const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState("You");
   const [draft, setDraft] = useState<DraftWorkout>(blankDraft);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -78,6 +79,7 @@ export function WorkoutApp() {
   const [error, setError] = useState<string | null>(null);
   const draftRef = useRef(draft);
   const expandedDayIdRef = useRef(expandedDayId);
+  const expandedExerciseKeyRef = useRef(expandedExerciseKey);
   const logModeRef = useRef(logMode);
   const autosaveTimer = useRef<number | null>(null);
   const savedWorkoutIdRef = useRef(savedWorkoutId);
@@ -88,6 +90,7 @@ export function WorkoutApp() {
 
   draftRef.current = draft;
   expandedDayIdRef.current = expandedDayId;
+  expandedExerciseKeyRef.current = expandedExerciseKey;
   logModeRef.current = logMode;
   savedWorkoutIdRef.current = savedWorkoutId;
 
@@ -171,6 +174,7 @@ export function WorkoutApp() {
     writeStoredDraft({
       logMode: logModeRef.current,
       expandedDayId: expandedDayIdRef.current ?? stored?.expandedDayId ?? null,
+      expandedExerciseKey: expandedExerciseKeyRef.current,
       savedWorkoutId: savedWorkoutIdRef.current ?? nextDraft.id ?? null,
       draft: nextDraft,
     });
@@ -249,6 +253,7 @@ export function WorkoutApp() {
     }
     setLogMode(stored.logMode);
     setExpandedDayId(stored.expandedDayId);
+    setExpandedExerciseKey(stored.expandedExerciseKey ?? null);
     setDraft(restored);
     setSavedWorkoutId(savedId);
     setSaveStatus(savedId ? "saved" : null);
@@ -261,7 +266,7 @@ export function WorkoutApp() {
     if (logMode === "split" && expandedDayId && sessionStarted(draft)) scheduleAutosave();
     // Draft helpers close over refs and the latest render state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft, expandedDayId, logMode, loading]);
+  }, [draft, expandedDayId, expandedExerciseKey, logMode, loading]);
 
   useEffect(() => {
     function flush() {
@@ -290,6 +295,7 @@ export function WorkoutApp() {
     const nextDraft = restore ?? draftFromSplitDay(split, dayId, recent, useLastWeights);
     setLogMode("split");
     setExpandedDayId(dayId);
+    setExpandedExerciseKey(restore ? stored?.expandedExerciseKey ?? null : null);
     setDraft(nextDraft);
     setSavedWorkoutId(restore ? stored?.savedWorkoutId ?? null : null);
     baselineRef.current = restore ? "restored" : draftFingerprint(nextDraft);
@@ -338,6 +344,7 @@ export function WorkoutApp() {
       setDraft(blankDraft());
       setSavedWorkoutId(null);
       setExpandedDayId(null);
+      setExpandedExerciseKey(null);
       setSaveStatus(null);
       baselineRef.current = "";
       setMessage(existingId ? "Workout updated." : "Workout saved.");
@@ -474,7 +481,7 @@ export function WorkoutApp() {
                       <div className={`day-accordion${open ? " open" : ""}`} key={day.id}>
                         <button
                           type="button"
-                          className="day-start"
+                          className="day-start prominent"
                           aria-expanded={open}
                           onClick={() => toggleSplitDay(day.id)}
                         >
@@ -498,6 +505,8 @@ export function WorkoutApp() {
                               compactSets={COMPACT_SPLIT_SETS}
                               saveStatus={saveStatus}
                               finishLabel="Finish & save"
+                              openExerciseKey={expandedExerciseKey}
+                              onOpenExercise={setExpandedExerciseKey}
                               onSave={saveWorkout}
                             />
                           </div>
