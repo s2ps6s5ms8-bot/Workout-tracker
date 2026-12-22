@@ -26,7 +26,7 @@ const LIBRARY_MUSCLES: Record<string, MuscleGroup> = {
   "pull-up": "Back",
   "lat pulldown": "Back",
   "seated cable row": "Back",
-  "face pull": "Back",
+  "face pull": "Shoulders",
   "back extension": "Back",
   squat: "Legs",
   "front squat": "Legs",
@@ -38,12 +38,17 @@ const LIBRARY_MUSCLES: Record<string, MuscleGroup> = {
   "leg extension": "Legs",
   "calf raise": "Legs",
   "hip thrust": "Legs",
+  adduction: "Legs",
+  "hip adduction": "Legs",
+  "leg adduction": "Legs",
+  abduction: "Legs",
+  "hip abduction": "Legs",
   "overhead press": "Shoulders",
   "dumbbell shoulder press": "Shoulders",
   "lateral raise": "Shoulders",
   "front raise": "Shoulders",
   "rear delt fly": "Shoulders",
-  shrug: "Shoulders",
+  shrug: "Back",
   "barbell curl": "Biceps",
   "dumbbell curl": "Biceps",
   "hammer curl": "Biceps",
@@ -69,34 +74,65 @@ const LIBRARY_MUSCLES: Record<string, MuscleGroup> = {
 };
 
 const KEYWORD_RULES: { group: MuscleGroup; pattern: RegExp }[] = [
-  { group: "Core", pattern: /\b(leg raise|crunch|plank|core)\b/ },
+  {
+    group: "Core",
+    pattern:
+      /\b(hanging leg raise|leg raise|crunch|plank|sit ups?|situps?|russian twist|pallof|woodchop|wood chop|core)\b/,
+  },
   { group: "Core", pattern: /(^|[^a-z])abs?([^a-z]|$)/ },
-  { group: "Legs", pattern: /\b(leg curl|leg extension|leg press|romanian deadlift|hip thrust|bulgarian)\b/ },
-  { group: "Legs", pattern: /\b(squat|lunge|rdl|hamstring|quad|calf|glute|legs?)\b/ },
-  { group: "Back", pattern: /\b(back extension|pull-?ups?|chin-?ups?|pulldowns?|deadlift|lat|back)\b/ },
-  { group: "Back", pattern: /\brows?\b/ },
-  { group: "Chest", pattern: /\b(incline press|bench|flye?s?|pecs?|chest)\b/ },
-  { group: "Triceps", pattern: /\b(tricep|pushdown|skull|dip|extension)\b/ },
-  { group: "Biceps", pattern: /\b(preacher|bicep|curls?)\b/ },
-  { group: "Shoulders", pattern: /\b(rear delts?|shoulder|overhead|ohp|lateral|delts?|shrug)\b/ },
+  {
+    group: "Legs",
+    pattern:
+      /\b(adduct(?:ion|or)?s?|abduct(?:ion|or)?s?|hip thrust|glutes?|hamstrings?(?: curl)?|quads?|calf|calves|hack squat|pendulum|bulgarian|split squat|step ups?|rdl|romanian deadlift|leg press|leg curl|leg extension|nordic|good mornings?|sissy squat|squats?|lunges?|legs?)\b/,
+  },
+  {
+    group: "Shoulders",
+    pattern:
+      /\b(upright rows?|face pulls?|lateral raises?|front raises?|overhead press|shoulder press|arnold|ohp|delts?|shoulders?)\b/,
+  },
+  {
+    group: "Back",
+    pattern:
+      /\b(back extensions?|hyperextensions?|rack pulls?|deadlifts?|pullovers?|pulldowns?|pull ups?|pullups?|chin ups?|chinups?|shrugs?|lats?|rows?|back)\b/,
+  },
+  {
+    group: "Triceps",
+    pattern:
+      /\b(tricep(?:s)?|pushdowns?|skull ?crushers?|overhead extensions?|tricep extensions?|kickbacks?|close grip|dips?)\b/,
+  },
+  {
+    group: "Chest",
+    pattern: /\b(incline press|decline press|chest press|bench|flye?s?|pecs?|chest|push ups?)\b/,
+  },
+  {
+    group: "Biceps",
+    pattern:
+      /\b(biceps?|preacher|hammer curls?|ez bar curls?|concentration curls?|spider curls?|bayesian|curls?)\b/,
+  },
   { group: "Other / Cardio", pattern: /\b(run|walk|bike|cardio|elliptical|swim|treadmill|rowing)\b/ },
 ];
 
+function keywordKey(name: string): string {
+  return normalizeName(name).toLowerCase().replace(/[-_/]/g, " ");
+}
+
 export function muscleGroupFor(name: string, kind?: string): MuscleGroup {
+  if (kind === "cardio") return "Other / Cardio";
   const key = normalizeName(name).toLowerCase();
   if (LIBRARY_MUSCLES[key]) return LIBRARY_MUSCLES[key];
   const library = findLibraryExercise(name);
   if (library) {
+    if (library.group === "Cardio" || library.kind === "cardio") return "Other / Cardio";
     if (library.group === "Arms") {
       return /tricep|pushdown|skull|dip|extension/.test(key) ? "Triceps" : "Biceps";
     }
-    if (library.group === "Cardio" || library.kind === "cardio") return "Other / Cardio";
     if ((MUSCLE_GROUPS as readonly string[]).includes(library.group)) {
       return library.group as MuscleGroup;
     }
   }
+  const loose = keywordKey(name);
   for (const rule of KEYWORD_RULES) {
-    if (rule.pattern.test(key)) return rule.group;
+    if (rule.pattern.test(loose)) return rule.group;
   }
-  return kind === "cardio" ? "Other / Cardio" : "Other / Cardio";
+  return "Other / Cardio";
 }
