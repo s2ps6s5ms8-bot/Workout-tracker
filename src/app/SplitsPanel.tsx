@@ -253,7 +253,7 @@ export function SplitsPanel({
               onChange={(event) => setDraft({ ...draft, name: event.target.value })}
             />
           </label>
-          <p className="hint">Rename it anytime. Editing a split does not change logged workouts.</p>
+          <p className="hint">Editing a split leaves logged workouts unchanged.</p>
         </div>
 
         {draft.days.map((day, dayIndex) => (
@@ -757,7 +757,6 @@ export function SplitsPanel({
               Edit
             </button>
           </div>
-          <p className="hint">Tap a day to start that workout with its exercises already filled in.</p>
           <div className="day-grid">
             {active.days.map((day) => (
               <button
@@ -766,7 +765,7 @@ export function SplitsPanel({
                 className="day-start"
                 onClick={() => onStartDay(active, day.id)}
               >
-                <strong>Start {day.name}</strong>
+                <strong>{day.name}</strong>
                 <span>
                   {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
                 </span>
@@ -775,12 +774,11 @@ export function SplitsPanel({
           </div>
         </div>
       ) : (
-        <div className="card empty">No active split yet. Create one to start workouts faster.</div>
+        <div className="card empty">No active split yet.</div>
       )}
 
       <div className="card stack">
         <strong>New split</strong>
-        <p className="hint">Start from a common split, or type your own days and exercises.</p>
         <div className="chips">
           {SPLIT_TEMPLATES.map((template) => (
             <button
@@ -801,7 +799,7 @@ export function SplitsPanel({
       <div className="stack">
         <strong>Saved splits</strong>
         {splits.length === 0 ? (
-          <div className="card empty">Saved splits will show up here.</div>
+          <div className="card empty">No saved splits yet.</div>
         ) : (
           splits.map((split) => (
             <article className="card stack" key={split.id}>

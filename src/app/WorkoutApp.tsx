@@ -3,181 +3,20 @@
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { todayLocalIso } from "@/lib/dates";
+import { namesMatch } from "@/lib/library";
+import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
 import {
-  EXERCISE_GROUPS,
-  findLibraryExercise,
-  namesMatch,
-  normalizeName,
-} from "@/lib/library";
-import type {
-  ExerciseKind,
-  LibraryPayload,
-  ProgressSummary,
-  RecentExercise,
-  SetInput,
-  Split,
-  Workout,
-  WorkoutInput,
-} from "@/lib/types";
+  blankDraft,
+  draftFromSplitDay,
+  draftFromWorkout,
+  setFromDraft,
+  type DraftWorkout,
+} from "./draft";
 import { SplitsPanel } from "./SplitsPanel";
+import { WorkoutForm } from "./WorkoutForm";
 
 type Tab = "log" | "splits" | "history" | "progress";
-
-type DraftSet = {
-  key: string;
-  reps: string;
-  weightLbs: string;
-  durationMin: string;
-  distanceMiles: string;
-};
-
-type DraftExercise = {
-  key: string;
-  name: string;
-  kind: ExerciseKind;
-  sets: DraftSet[];
-  libraryOpen: boolean;
-  libraryQuery: string;
-};
-
-type DraftWorkout = {
-  id?: string;
-  title: string;
-  workoutDate: string;
-  notes: string;
-  exercises: DraftExercise[];
-};
-
-function uid(): string {
-  return crypto.randomUUID();
-}
-
-function emptySet(from?: Partial<DraftSet>): DraftSet {
-  return {
-    key: uid(),
-    reps: from?.reps ?? "",
-    weightLbs: from?.weightLbs ?? "",
-    durationMin: from?.durationMin ?? "",
-    distanceMiles: from?.distanceMiles ?? "",
-  };
-}
-
-function emptyExercise(kind: ExerciseKind = "strength"): DraftExercise {
-  return {
-    key: uid(),
-    name: "",
-    kind,
-    sets: [emptySet()],
-    libraryOpen: false,
-    libraryQuery: "",
-  };
-}
-
-function blankDraft(): DraftWorkout {
-  return {
-    title: "",
-    workoutDate: todayLocalIso(),
-    notes: "",
-    exercises: [emptyExercise()],
-  };
-}
-
-function numOrNull(value: string, integer = false): number | null {
-  if (value.trim() === "") return null;
-  const num = Number(value);
-  if (!Number.isFinite(num)) return null;
-  return integer ? Math.round(num) : num;
-}
-
-function setFromDraft(set: DraftSet, kind: ExerciseKind): SetInput {
-  if (kind === "cardio") {
-    const minutes = numOrNull(set.durationMin);
-    return {
-      reps: null,
-      weightLbs: null,
-      durationSeconds: minutes === null ? null : Math.round(minutes * 60),
-      distanceMiles: numOrNull(set.distanceMiles),
-    };
-  }
-  return {
-    reps: numOrNull(set.reps, true),
-    weightLbs: numOrNull(set.weightLbs),
-    durationSeconds: null,
-    distanceMiles: null,
-  };
-}
-
-function draftFromSplitDay(split: Split, dayId: string, recent: RecentExercise[], useLast: boolean): DraftWorkout {
-  const day = split.days.find((item) => item.id === dayId) ?? split.days[0];
-  return {
-    title: day?.name ?? split.name,
-    workoutDate: todayLocalIso(),
-    notes: "",
-    exercises: (day?.exercises ?? []).map((exercise) => {
-      const previous = useLast ? lastSetFromRecent(recent, exercise.name) : undefined;
-      return {
-        key: uid(),
-        name: exercise.name,
-        kind: exercise.kind,
-        libraryOpen: false,
-        libraryQuery: "",
-        sets: exercise.sets.map((set) =>
-          emptySet({
-            reps:
-              previous?.lastSet.reps !== null && previous?.lastSet.reps !== undefined
-                ? String(previous.lastSet.reps)
-                : set.reps === null
-                  ? ""
-                  : String(set.reps),
-            weightLbs:
-              previous?.lastSet.weightLbs !== null && previous?.lastSet.weightLbs !== undefined
-                ? String(previous.lastSet.weightLbs)
-                : set.weightLbs === null
-                  ? ""
-                  : String(set.weightLbs),
-            durationMin:
-              previous?.lastSet.durationSeconds !== null && previous?.lastSet.durationSeconds !== undefined
-                ? String(Math.round((previous.lastSet.durationSeconds / 60) * 10) / 10)
-                : set.durationSeconds === null
-                  ? ""
-                  : String(Math.round((set.durationSeconds / 60) * 10) / 10),
-            distanceMiles:
-              previous?.lastSet.distanceMiles !== null && previous?.lastSet.distanceMiles !== undefined
-                ? String(previous.lastSet.distanceMiles)
-                : set.distanceMiles === null
-                  ? ""
-                  : String(set.distanceMiles),
-          }),
-        ),
-      };
-    }),
-  };
-}
-
-function draftFromWorkout(workout: Workout, asNew = false): DraftWorkout {
-  return {
-    id: asNew ? undefined : workout.id,
-    title: workout.title,
-    workoutDate: asNew ? todayLocalIso() : workout.workoutDate,
-    notes: workout.notes,
-    exercises: workout.exercises.map((exercise) => ({
-      key: uid(),
-      name: exercise.name,
-      kind: exercise.kind,
-      libraryOpen: false,
-      libraryQuery: "",
-      sets: exercise.sets.map((set) =>
-        emptySet({
-          reps: set.reps === null ? "" : String(set.reps),
-          weightLbs: set.weightLbs === null ? "" : String(set.weightLbs),
-          durationMin:
-            set.durationSeconds === null ? "" : String(Math.round((set.durationSeconds / 60) * 10) / 10),
-          distanceMiles: set.distanceMiles === null ? "" : String(set.distanceMiles),
-        }),
-      ),
-    })),
-  };
-}
+type LogMode = "split" | "custom";
 
 function formatDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
@@ -196,21 +35,15 @@ function formatDuration(seconds: number | null): string {
 }
 
 function formatHistorySet(
-  kind: ExerciseKind,
+  kind: Workout["exercises"][number]["kind"],
   set: { reps: number | null; weightLbs: number | null; durationSeconds: number | null; distanceMiles: number | null },
 ): string {
   if (kind === "cardio") {
     const parts = [formatDuration(set.durationSeconds)];
     if (set.distanceMiles !== null) parts.push(`${set.distanceMiles} mi`);
-    return parts.join(" & ");
+    return parts.join(" · ");
   }
-  return `${set.weightLbs ?? 0} lbs & ${set.reps ?? 0} reps`;
-}
-
-function bump(value: string, delta: number, min = 0): string {
-  const current = value.trim() === "" ? 0 : Number(value);
-  const next = Math.max(min, (Number.isFinite(current) ? current : 0) + delta);
-  return String(Math.round(next * 10) / 10);
+  return `${set.weightLbs ?? 0} lbs · ${set.reps ?? 0} reps`;
 }
 
 async function readError(response: Response): Promise<string> {
@@ -222,12 +55,10 @@ async function readError(response: Response): Promise<string> {
   }
 }
 
-function lastSetFromRecent(recent: RecentExercise[], name: string): RecentExercise | undefined {
-  return recent.find((exercise) => namesMatch(exercise.name, name));
-}
-
 export function WorkoutApp() {
   const [tab, setTab] = useState<Tab>("log");
+  const [logMode, setLogMode] = useState<LogMode>("split");
+  const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [viewer, setViewer] = useState("You");
   const [draft, setDraft] = useState<DraftWorkout>(blankDraft);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -295,67 +126,30 @@ export function WorkoutApp() {
     return [...saved, ...builtIn.filter((title) => !saved.some((item) => namesMatch(item, title)))];
   }, [library]);
 
-  function updateExercise(key: string, patch: Partial<DraftExercise>) {
-    setDraft((current) => ({
-      ...current,
-      exercises: current.exercises.map((exercise) =>
-        exercise.key === key ? { ...exercise, ...patch } : exercise,
-      ),
-    }));
+  function openSplitDay(split: Split, dayId: string) {
+    setLogMode("split");
+    setExpandedDayId(dayId);
+    setDraft(draftFromSplitDay(split, dayId, recent, useLastWeights));
+    setTab("log");
+    setMessage(null);
+    setError(null);
   }
 
-  function updateSet(exerciseKey: string, setKey: string, patch: Partial<DraftSet>) {
-    setDraft((current) => ({
-      ...current,
-      exercises: current.exercises.map((exercise) =>
-        exercise.key === exerciseKey
-          ? {
-              ...exercise,
-              sets: exercise.sets.map((set) => (set.key === setKey ? { ...set, ...patch } : set)),
-            }
-          : exercise,
-      ),
-    }));
+  function toggleSplitDay(dayId: string) {
+    if (!activeSplit) return;
+    if (expandedDayId === dayId) {
+      setExpandedDayId(null);
+      return;
+    }
+    openSplitDay(activeSplit, dayId);
   }
 
-  function applyExerciseChoice(key: string, name: string, kind: ExerciseKind) {
-    const previous = lastSetFromRecent(recent, name);
-    setDraft((current) => ({
-      ...current,
-      exercises: current.exercises.map((exercise) => {
-        if (exercise.key !== key) return exercise;
-        const nextSets =
-          previous && exercise.sets.length === 1 && exercise.sets[0].reps === "" && exercise.sets[0].weightLbs === ""
-            ? [
-                emptySet({
-                  reps: previous.lastSet.reps === null ? "" : String(previous.lastSet.reps),
-                  weightLbs: previous.lastSet.weightLbs === null ? "" : String(previous.lastSet.weightLbs),
-                  durationMin:
-                    previous.lastSet.durationSeconds === null
-                      ? ""
-                      : String(Math.round((previous.lastSet.durationSeconds / 60) * 10) / 10),
-                  distanceMiles:
-                    previous.lastSet.distanceMiles === null ? "" : String(previous.lastSet.distanceMiles),
-                }),
-              ]
-            : exercise.sets;
-        return {
-          ...exercise,
-          name,
-          kind,
-          sets: nextSets,
-          libraryOpen: false,
-          libraryQuery: "",
-        };
-      }),
-    }));
-  }
-
-  function addExercise() {
-    setDraft((current) => ({
-      ...current,
-      exercises: [...current.exercises, emptyExercise()],
-    }));
+  function switchLogMode(mode: LogMode) {
+    setLogMode(mode);
+    setExpandedDayId(null);
+    if (!draft.id) setDraft(blankDraft());
+    setMessage(null);
+    setError(null);
   }
 
   async function saveWorkout() {
@@ -371,6 +165,7 @@ export function WorkoutApp() {
       if (!response.ok) throw new Error(await readError(response));
       await refresh();
       setDraft(blankDraft());
+      setExpandedDayId(null);
       setMessage(draft.id ? "Workout updated." : "Workout saved.");
       setTab("history");
     } catch (err) {
@@ -393,6 +188,8 @@ export function WorkoutApp() {
     await refresh();
     setMessage("Workout deleted.");
   }
+
+  const showCustomLog = Boolean(draft.id) || logMode === "custom" || !activeSplit;
 
   return (
     <div className="app">
@@ -441,472 +238,124 @@ export function WorkoutApp() {
         {error ? <div className="banner error">{error}</div> : null}
         {message ? <div className="banner ok">{message}</div> : null}
 
-        {loading ? <div className="card empty">Loading workouts…</div> : null}
+        {loading ? <div className="card empty">Loading…</div> : null}
 
         {!loading && tab === "log" ? (
           <section className="stack">
-            {activeSplit && !draft.id ? (
-              <div className="card stack">
-                <div className="spread">
-                  <div>
-                    <strong>Active split</strong>
-                    <h2>{activeSplit.name}</h2>
-                  </div>
-                  <button type="button" className="chip" onClick={() => setTab("splits")}>
-                    Change
-                  </button>
-                </div>
-                <label className="check-row">
-                  <input
-                    type="checkbox"
-                    checked={useLastWeights}
-                    onChange={(event) => setUseLastWeights(event.target.checked)}
-                  />
-                  Use last weights and reps when available
-                </label>
-                <div className="day-grid">
-                  {activeSplit.days.map((day) => (
-                    <button
-                      key={day.id}
-                      type="button"
-                      className="day-start"
-                      onClick={() => {
-                        setDraft(draftFromSplitDay(activeSplit, day.id, recent, useLastWeights));
-                        setMessage(null);
-                        setError(null);
-                      }}
-                    >
-                      <strong>Start {day.name}</strong>
-                      <span>
-                        {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
-                      </span>
+            {!draft.id ? (
+              <div className="segmented" role="tablist" aria-label="Log mode">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={logMode === "split"}
+                  className="segment"
+                  onClick={() => switchLogMode("split")}
+                >
+                  My Split
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={logMode === "custom"}
+                  className="segment"
+                  onClick={() => switchLogMode("custom")}
+                >
+                  Custom Log
+                </button>
+              </div>
+            ) : null}
+
+            {!showCustomLog && activeSplit ? (
+              <div className="stack">
+                <div className="card split-hero">
+                  <div className="spread">
+                    <div>
+                      <p className="eyebrow">Active split</p>
+                      <h2>{activeSplit.name}</h2>
+                    </div>
+                    <button type="button" className="chip" onClick={() => setTab("splits")}>
+                      Change
                     </button>
-                  ))}
+                  </div>
+                  <label className="check-row">
+                    <input
+                      type="checkbox"
+                      checked={useLastWeights}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setUseLastWeights(checked);
+                        if (expandedDayId) {
+                          setDraft(draftFromSplitDay(activeSplit, expandedDayId, recent, checked));
+                        }
+                      }}
+                    />
+                    Use last weights and reps
+                  </label>
+                </div>
+
+                <div className="day-grid">
+                  {activeSplit.days.map((day) => {
+                    const open = expandedDayId === day.id;
+                    return (
+                      <div className={`day-accordion${open ? " open" : ""}`} key={day.id}>
+                        <button
+                          type="button"
+                          className="day-start"
+                          aria-expanded={open}
+                          onClick={() => toggleSplitDay(day.id)}
+                        >
+                          <strong>{day.name}</strong>
+                          <span>
+                            {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
+                          </span>
+                        </button>
+                        {open ? (
+                          <div className="day-panel">
+                            <WorkoutForm
+                              draft={draft}
+                              setDraft={setDraft}
+                              library={library}
+                              recent={recent}
+                              titleChoices={titleChoices}
+                              lastWorkout={null}
+                              saving={saving}
+                              heading="Log session"
+                              showTitleChoices={false}
+                              onSave={saveWorkout}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
-            <div className="card stack">
-              <div className="spread">
-                <strong>{draft.id ? "Edit workout" : "Log a workout"}</strong>
-                {lastWorkout && !draft.id ? (
-                  <button
-                    className="ghost"
-                    type="button"
-                    onClick={() => setDraft(draftFromWorkout(lastWorkout, true))}
-                  >
-                    Repeat last
-                  </button>
-                ) : null}
+
+            {!draft.id && logMode === "split" && !activeSplit ? (
+              <div className="card empty stack">
+                <p>No active split yet.</p>
+                <button type="button" className="ghost" onClick={() => setTab("splits")}>
+                  Set up a split
+                </button>
               </div>
-              <label className="field">
-                Workout name
-                <input
-                  type="text"
-                  value={draft.title}
-                  maxLength={80}
-                  placeholder="Type any workout name"
-                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            ) : null}
+
+            {showCustomLog && (draft.id || logMode === "custom" || !activeSplit) ? (
+              draft.id || logMode === "custom" ? (
+                <WorkoutForm
+                  draft={draft}
+                  setDraft={setDraft}
+                  library={library}
+                  recent={recent}
+                  titleChoices={titleChoices}
+                  lastWorkout={lastWorkout}
+                  saving={saving}
+                  heading={draft.id ? "Edit workout" : "Custom log"}
+                  onSave={saveWorkout}
                 />
-              </label>
-              <p className="hint">Type your own name, or tap a common workout below.</p>
-              <div className="chips">
-                {titleChoices.map((title) => (
-                  <button
-                    key={title}
-                    type="button"
-                    className="chip"
-                    aria-pressed={namesMatch(draft.title, title)}
-                    onClick={() => setDraft({ ...draft, title })}
-                  >
-                    {title}
-                  </button>
-                ))}
-              </div>
-              <label className="field">
-                Date
-                <input
-                  type="date"
-                  value={draft.workoutDate}
-                  onChange={(event) => setDraft({ ...draft, workoutDate: event.target.value })}
-                />
-              </label>
-              <label className="field">
-                Notes
-                <textarea
-                  value={draft.notes}
-                  maxLength={2000}
-                  placeholder="Optional notes"
-                  onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
-                />
-              </label>
-            </div>
-
-            {draft.exercises.map((exercise, exerciseIndex) => {
-              const query = exercise.libraryQuery.trim().toLowerCase();
-              const saved = (library?.savedExercises ?? []).filter(
-                (item) => query === "" || item.name.toLowerCase().includes(query),
-              );
-              const builtIn = (library?.exercises ?? []).filter(
-                (item) => query === "" || item.name.toLowerCase().includes(query),
-              );
-              const customName = normalizeName(exercise.name);
-              const isCustom =
-                customName !== "" &&
-                !findLibraryExercise(customName) &&
-                !(library?.savedExercises ?? []).some((item) => namesMatch(item.name, customName));
-
-              return (
-                <article className="exercise" key={exercise.key}>
-                  <div className="spread">
-                    <label className="field exercise-name-field">
-                      Exercise name
-                      <input
-                        className="exercise-name-input"
-                        type="text"
-                        value={exercise.name}
-                        maxLength={80}
-                        placeholder="Type any exercise name"
-                        onChange={(event) => {
-                          const name = event.target.value;
-                          const match = findLibraryExercise(name);
-                          updateExercise(exercise.key, {
-                            name,
-                            kind: match?.kind ?? exercise.kind,
-                          });
-                        }}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() =>
-                        setDraft((current) => ({
-                          ...current,
-                          exercises:
-                            current.exercises.length === 1
-                              ? [emptyExercise()]
-                              : current.exercises.filter((item) => item.key !== exercise.key),
-                        }))
-                      }
-                    >
-                      Remove
-                    </button>
-                  </div>
-                  <p className="hint">
-                    {isCustom
-                      ? "Custom exercise — it will be saved for next time."
-                      : "Type a custom name, or browse the library."}
-                  </p>
-                  {exercise.sets.map((set, setIndex) => (
-                    <div className="set-card" key={set.key}>
-                      <div className="spread">
-                        <strong className="set-label">Set {setIndex + 1}.</strong>
-                        <button
-                          type="button"
-                          className="chip"
-                          onClick={() =>
-                            updateExercise(exercise.key, {
-                              sets: [
-                                ...exercise.sets.slice(0, setIndex + 1),
-                                emptySet(set),
-                                ...exercise.sets.slice(setIndex + 1),
-                              ],
-                            })
-                          }
-                        >
-                          Copy set
-                        </button>
-                      </div>
-                      {exercise.kind === "strength" ? (
-                        <div className="set-metrics">
-                          <div className="metric">
-                            <div className="metric-label">Weight (lbs)</div>
-                            <div className="stepper">
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Subtract 5 pounds"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    weightLbs: bump(set.weightLbs, -5),
-                                  })
-                                }
-                              >
-                                −5
-                              </button>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step={0.5}
-                                value={set.weightLbs}
-                                aria-label="Weight in pounds"
-                                onChange={(event) =>
-                                  updateSet(exercise.key, set.key, { weightLbs: event.target.value })
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Add 5 pounds"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    weightLbs: bump(set.weightLbs, 5),
-                                  })
-                                }
-                              >
-                                +5
-                              </button>
-                            </div>
-                          </div>
-                          <div className="set-amp" aria-hidden="true">
-                            &
-                          </div>
-                          <div className="metric">
-                            <div className="metric-label">Reps</div>
-                            <div className="stepper">
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Subtract 1 rep"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, { reps: bump(set.reps, -1) })
-                                }
-                              >
-                                −1
-                              </button>
-                              <input
-                                type="number"
-                                inputMode="numeric"
-                                min={0}
-                                step={1}
-                                value={set.reps}
-                                aria-label="Reps"
-                                onChange={(event) =>
-                                  updateSet(exercise.key, set.key, { reps: event.target.value })
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Add 1 rep"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, { reps: bump(set.reps, 1) })
-                                }
-                              >
-                                +1
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="set-metrics">
-                          <div className="metric">
-                            <div className="metric-label">Minutes</div>
-                            <div className="stepper">
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Subtract 1 minute"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    durationMin: bump(set.durationMin, -1),
-                                  })
-                                }
-                              >
-                                −1
-                              </button>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step={0.5}
-                                value={set.durationMin}
-                                aria-label="Minutes"
-                                onChange={(event) =>
-                                  updateSet(exercise.key, set.key, { durationMin: event.target.value })
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Add 1 minute"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    durationMin: bump(set.durationMin, 1),
-                                  })
-                                }
-                              >
-                                +1
-                              </button>
-                            </div>
-                          </div>
-                          <div className="set-amp" aria-hidden="true">
-                            &
-                          </div>
-                          <div className="metric">
-                            <div className="metric-label">Miles</div>
-                            <div className="stepper">
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Subtract 0.1 miles"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    distanceMiles: bump(set.distanceMiles, -0.1),
-                                  })
-                                }
-                              >
-                                −0.1
-                              </button>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min={0}
-                                step={0.1}
-                                value={set.distanceMiles}
-                                aria-label="Miles"
-                                onChange={(event) =>
-                                  updateSet(exercise.key, set.key, {
-                                    distanceMiles: event.target.value,
-                                  })
-                                }
-                              />
-                              <button
-                                type="button"
-                                className="step-btn"
-                                aria-label="Add 0.1 miles"
-                                onClick={() =>
-                                  updateSet(exercise.key, set.key, {
-                                    distanceMiles: bump(set.distanceMiles, 0.1),
-                                  })
-                                }
-                              >
-                                +0.1
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                  <div className="actions">
-                    <button
-                      type="button"
-                      className="ghost"
-                      onClick={() =>
-                        updateExercise(exercise.key, {
-                          sets: [...exercise.sets, emptySet(exercise.sets[exercise.sets.length - 1])],
-                        })
-                      }
-                    >
-                      Add set
-                    </button>
-                    {exercise.sets.length > 1 ? (
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() =>
-                          updateExercise(exercise.key, { sets: exercise.sets.slice(0, -1) })
-                        }
-                      >
-                        Remove last set
-                      </button>
-                    ) : null}
-                  </div>
-                  <button
-                    type="button"
-                    className="ghost"
-                    onClick={() =>
-                      updateExercise(exercise.key, {
-                        libraryOpen: !exercise.libraryOpen,
-                        libraryQuery: "",
-                      })
-                    }
-                  >
-                    {exercise.libraryOpen ? "Hide library" : "Browse exercise library"}
-                  </button>
-                  {exercise.libraryOpen ? (
-                    <div className="library">
-                      <input
-                        type="text"
-                        value={exercise.libraryQuery}
-                        placeholder="Search exercises"
-                        onChange={(event) =>
-                          updateExercise(exercise.key, { libraryQuery: event.target.value })
-                        }
-                      />
-                      {saved.length > 0 ? (
-                        <div className="library-group">
-                          <strong>Your exercises</strong>
-                          <div className="library-list">
-                            {saved.map((item) => (
-                              <button
-                                key={`saved-${item.name}`}
-                                type="button"
-                                className="library-item"
-                                onClick={() => applyExerciseChoice(exercise.key, item.name, item.kind)}
-                              >
-                                {item.name}
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : null}
-                      {EXERCISE_GROUPS.map((group) => {
-                        const items = builtIn.filter((item) => item.group === group);
-                        if (items.length === 0) return null;
-                        return (
-                          <div className="library-group" key={group}>
-                            <strong>{group}</strong>
-                            <div className="library-list">
-                              {items.map((item) => (
-                                <button
-                                  key={item.name}
-                                  type="button"
-                                  className="library-item"
-                                  onClick={() => applyExerciseChoice(exercise.key, item.name, item.kind)}
-                                >
-                                  {item.name}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  <div className="chips">
-                    <button
-                      type="button"
-                      className="chip"
-                      aria-pressed={exercise.kind === "strength"}
-                      onClick={() => updateExercise(exercise.key, { kind: "strength" })}
-                    >
-                      Strength
-                    </button>
-                    <button
-                      type="button"
-                      className="chip"
-                      aria-pressed={exercise.kind === "cardio"}
-                      onClick={() => updateExercise(exercise.key, { kind: "cardio" })}
-                    >
-                      Cardio
-                    </button>
-                  </div>
-                </article>
-              );
-            })}
-
-            <button type="button" className="ghost" onClick={addExercise}>
-              Add exercise
-            </button>
-
-            <div className="savebar">
-              <button type="button" className="primary" disabled={saving} onClick={saveWorkout}>
-                {saving ? "Saving…" : draft.id ? "Save changes" : "Save workout"}
-              </button>
-            </div>
+              ) : null
+            ) : null}
           </section>
         ) : null}
 
@@ -915,12 +364,7 @@ export function WorkoutApp() {
             splits={splits}
             library={library}
             onChanged={refresh}
-            onStartDay={(split, dayId) => {
-              setDraft(draftFromSplitDay(split, dayId, recent, useLastWeights));
-              setTab("log");
-              setMessage(null);
-              setError(null);
-            }}
+            onStartDay={(split, dayId) => openSplitDay(split, dayId)}
             onError={setError}
             onMessage={setMessage}
           />
@@ -929,64 +373,68 @@ export function WorkoutApp() {
         {!loading && tab === "history" ? (
           <section className="stack">
             {workouts.length === 0 ? (
-              <div className="card empty">No workouts yet. Log your first session.</div>
+              <div className="card empty">No workouts yet.</div>
             ) : (
               workouts.map((workout) => (
-                  <article className="card history-card" key={workout.id}>
-                    <div>
-                      <h2>{workout.title}</h2>
-                      <div className="meta">
-                        {formatDate(workout.workoutDate)} · {workout.exercises.length} exercise
-                        {workout.exercises.length === 1 ? "" : "s"}
-                      </div>
+                <article className="card history-card" key={workout.id}>
+                  <div>
+                    <h2>{workout.title}</h2>
+                    <div className="meta">
+                      {formatDate(workout.workoutDate)} · {workout.exercises.length} exercise
+                      {workout.exercises.length === 1 ? "" : "s"}
                     </div>
-                    <div className="detail">
-                      {workout.exercises.map((exercise) => (
-                        <div className="history-exercise" key={exercise.id}>
-                          <strong>{exercise.name}</strong>
-                          <ol className="set-list">
-                            {exercise.sets.map((set, setIndex) => (
-                              <li key={set.id}>
-                                Set {setIndex + 1}. {formatHistorySet(exercise.kind, set)}
-                              </li>
-                            ))}
-                          </ol>
-                        </div>
-                      ))}
-                      {workout.notes ? <p>{workout.notes}</p> : null}
-                      <div className="actions">
-                        <button
-                          type="button"
-                          className="ghost"
-                          onClick={() => {
-                            setDraft(draftFromWorkout(workout));
-                            setTab("log");
-                            setMessage(null);
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="chip"
-                          onClick={() => {
-                            setDraft(draftFromWorkout(workout, true));
-                            setTab("log");
-                            setMessage(null);
-                          }}
-                        >
-                          Log again
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          onClick={() => setPendingDelete(workout)}
-                        >
-                          Delete
-                        </button>
+                  </div>
+                  <div className="detail">
+                    {workout.exercises.map((exercise) => (
+                      <div className="history-exercise" key={exercise.id}>
+                        <strong>{exercise.name}</strong>
+                        <ol className="set-list">
+                          {exercise.sets.map((set, setIndex) => (
+                            <li key={set.id}>
+                              Set {setIndex + 1}. {formatHistorySet(exercise.kind, set)}
+                            </li>
+                          ))}
+                        </ol>
                       </div>
+                    ))}
+                    {workout.notes ? <p>{workout.notes}</p> : null}
+                    <div className="actions">
+                      <button
+                        type="button"
+                        className="ghost"
+                        onClick={() => {
+                          setDraft(draftFromWorkout(workout));
+                          setLogMode("custom");
+                          setExpandedDayId(null);
+                          setTab("log");
+                          setMessage(null);
+                        }}
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => {
+                          setDraft(draftFromWorkout(workout, true));
+                          setLogMode("custom");
+                          setExpandedDayId(null);
+                          setTab("log");
+                          setMessage(null);
+                        }}
+                      >
+                        Log again
+                      </button>
+                      <button
+                        type="button"
+                        className="danger"
+                        onClick={() => setPendingDelete(workout)}
+                      >
+                        Delete
+                      </button>
                     </div>
-                  </article>
+                  </div>
+                </article>
               ))
             )}
           </section>
