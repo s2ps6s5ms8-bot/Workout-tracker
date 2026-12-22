@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -18,6 +19,17 @@ import {
   type DraftWorkout,
 } from "./draft";
 
+function displayValue(value: string): string {
+  return value.trim() === "" ? "0" : value;
+}
+
+function setSummary(kind: DraftExercise["kind"], set: DraftSet, setIndex: number): string {
+  if (kind === "cardio") {
+    return `Set ${setIndex + 1} · ${displayValue(set.durationMin)} min · ${displayValue(set.distanceMiles)} mi`;
+  }
+  return `Set ${setIndex + 1} · ${displayValue(set.weightLbs)} lb × ${displayValue(set.reps)}`;
+}
+
 export function WorkoutForm({
   draft,
   setDraft,
@@ -28,6 +40,7 @@ export function WorkoutForm({
   saving,
   heading,
   showTitleChoices = true,
+  compactSets = false,
   onSave,
 }: {
   draft: DraftWorkout;
@@ -39,8 +52,17 @@ export function WorkoutForm({
   saving: boolean;
   heading: string;
   showTitleChoices?: boolean;
+  compactSets?: boolean;
   onSave: () => void;
 }) {
+  const [openSet, setOpenSet] = useState<{ exerciseKey: string; setKey: string } | null>(null);
+
+  function finishSet(exercise: DraftExercise, setKey: string) {
+    updateSet(exercise.key, setKey, { completed: true });
+    const next = exercise.sets.find((item) => item.key !== setKey && !item.completed);
+    setOpenSet(next ? { exerciseKey: exercise.key, setKey: next.key } : null);
+  }
+
   function updateExercise(key: string, patch: Partial<DraftExercise>) {
     setDraft((current) => ({
       ...current,
@@ -210,25 +232,76 @@ export function WorkoutForm({
               </button>
             </div>
             {isCustom ? <p className="hint">Saved for next time.</p> : null}
-            {exercise.sets.map((set, setIndex) => (
-              <div className="set-card" key={set.key}>
-                <div className="spread">
-                  <strong className="set-label">Set {setIndex + 1}.</strong>
-                  <button
-                    type="button"
-                    className="chip"
-                    onClick={() =>
-                      updateExercise(exercise.key, {
-                        sets: [
-                          ...exercise.sets.slice(0, setIndex + 1),
-                          emptySet(set),
-                          ...exercise.sets.slice(setIndex + 1),
-                        ],
-                      })
-                    }
+            {exercise.sets.map((set, setIndex) => {
+              const expanded =
+                !compactSets ||
+                (openSet?.exerciseKey === exercise.key && openSet.setKey === set.key);
+              if (compactSets && !expanded) {
+                return (
+                  <div
+                    className={`set-line${set.completed ? " done" : ""}`}
+                    key={set.key}
                   >
-                    Copy
-                  </button>
+                    <button
+                      type="button"
+                      className="set-line-main"
+                      aria-expanded={false}
+                      onClick={() => setOpenSet({ exerciseKey: exercise.key, setKey: set.key })}
+                    >
+                      <span>{setSummary(exercise.kind, set, setIndex)}</span>
+                      <span className="set-chevron" aria-hidden="true">
+                        ▾
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`set-check${set.completed ? " on" : ""}`}
+                      aria-pressed={Boolean(set.completed)}
+                      aria-label={set.completed ? `Uncheck set ${setIndex + 1}` : `Check set ${setIndex + 1}`}
+                      onClick={() =>
+                        updateSet(exercise.key, set.key, { completed: !set.completed })
+                      }
+                    >
+                      ✓
+                    </button>
+                  </div>
+                );
+              }
+              return (
+              <div className={`set-card${compactSets ? " compact-open" : ""}`} key={set.key}>
+                <div className="spread">
+                  {compactSets ? (
+                    <button
+                      type="button"
+                      className="set-line-main"
+                      aria-expanded={true}
+                      onClick={() => setOpenSet(null)}
+                    >
+                      <span>{setSummary(exercise.kind, set, setIndex)}</span>
+                      <span className="set-chevron open" aria-hidden="true">
+                        ▾
+                      </span>
+                    </button>
+                  ) : (
+                    <>
+                      <strong className="set-label">Set {setIndex + 1}.</strong>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() =>
+                          updateExercise(exercise.key, {
+                            sets: [
+                              ...exercise.sets.slice(0, setIndex + 1),
+                              emptySet(set),
+                              ...exercise.sets.slice(setIndex + 1),
+                            ],
+                          })
+                        }
+                      >
+                        Copy
+                      </button>
+                    </>
+                  )}
                 </div>
                 {exercise.kind === "strength" ? (
                   <div className="set-metrics">
@@ -395,21 +468,47 @@ export function WorkoutForm({
                     </div>
                   </div>
                 )}
+                {compactSets ? (
+                  <div className="set-open-actions">
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => finishSet(exercise, set.key)}
+                    >
+                      Done
+                    </button>
+                    {exercise.sets.length > 1 ? (
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          updateExercise(exercise.key, {
+                            sets: exercise.sets.filter((item) => item.key !== set.key),
+                          });
+                          setOpenSet(null);
+                        }}
+                      >
+                        Delete set
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
-            ))}
+              );
+            })}
             <div className="actions">
               <button
                 type="button"
-                className="ghost"
+                className={compactSets ? "text-btn" : "ghost"}
                 onClick={() =>
                   updateExercise(exercise.key, {
                     sets: [...exercise.sets, emptySet(exercise.sets[exercise.sets.length - 1])],
                   })
                 }
               >
-                Add set
+                {compactSets ? "+ Add set" : "Add set"}
               </button>
-              {exercise.sets.length > 1 ? (
+              {!compactSets && exercise.sets.length > 1 ? (
                 <button
                   type="button"
                   className="chip"
@@ -505,7 +604,7 @@ export function WorkoutForm({
 
       <button
         type="button"
-        className="ghost"
+        className={compactSets ? "text-btn" : "ghost"}
         onClick={() =>
           setDraft((current) => ({
             ...current,
@@ -513,7 +612,7 @@ export function WorkoutForm({
           }))
         }
       >
-        Add exercise
+        {compactSets ? "+ Add exercise" : "Add exercise"}
       </button>
 
       <div className="savebar">

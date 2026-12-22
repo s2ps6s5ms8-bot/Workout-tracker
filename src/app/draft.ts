@@ -14,6 +14,7 @@ export type DraftSet = {
   weightLbs: string;
   durationMin: string;
   distanceMiles: string;
+  completed?: boolean;
 };
 
 export type DraftExercise = {

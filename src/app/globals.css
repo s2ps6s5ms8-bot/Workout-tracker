@@ -299,6 +299,81 @@ textarea {
   background: var(--bg-elev);
 }
 
+.set-line {
+  display: grid;
+  grid-template-columns: 1fr 44px;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.set-line.done .set-line-main {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+
+.set-line-main {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 12px;
+  text-align: left;
+  font-weight: 650;
+}
+
+.set-chevron {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.set-chevron.open {
+  transform: rotate(180deg);
+}
+
+.set-check {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: #c5c0b6;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.set-check.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.set-card.compact-open {
+  background: #fff;
+}
+
+.set-open-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.set-open-actions .ghost {
+  flex: 1;
+}
+
+.text-btn {
+  min-height: 36px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  padding: 0 2px;
+  text-align: left;
+}
+
 .set-metrics {
   display: flex;
   flex-direction: column;

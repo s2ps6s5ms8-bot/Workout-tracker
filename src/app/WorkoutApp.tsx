@@ -13,6 +13,7 @@ import {
   type DraftWorkout,
 } from "./draft";
 import { ProgressPanel } from "./ProgressPanel";
+import { COMPACT_SPLIT_SETS } from "./set-logging";
 import { SplitsPanel } from "./SplitsPanel";
 import { WorkoutForm } from "./WorkoutForm";
 
@@ -322,6 +323,7 @@ export function WorkoutApp() {
                               saving={saving}
                               heading="Log session"
                               showTitleChoices={false}
+                              compactSets={COMPACT_SPLIT_SETS}
                               onSave={saveWorkout}
                             />
                           </div>
