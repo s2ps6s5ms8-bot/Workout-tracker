@@ -23,6 +23,7 @@ import {
   writeStoredDraft,
 } from "./draft-store";
 import { ProgressPanel } from "./ProgressPanel";
+import { RestTimer } from "./RestTimer";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
 import { SplitsPanel } from "./SplitsPanel";
 import { WorkoutForm } from "./WorkoutForm";
@@ -84,6 +85,7 @@ export function WorkoutApp() {
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | null>(null);
   const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
+  const [restNonce, setRestNonce] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftRef = useRef(draft);
@@ -516,6 +518,7 @@ export function WorkoutApp() {
 
   return (
     <div className="app">
+      <RestTimer startNonce={restNonce} />
       <div className="shell">
         <header className="topbar">
           <div className="brand">
@@ -661,6 +664,7 @@ export function WorkoutApp() {
                               finishLabel="Finish & save"
                               openExerciseKey={expandedExerciseKey}
                               onOpenExercise={setExpandedExerciseKey}
+                              onSetCompleted={() => setRestNonce((value) => value + 1)}
                               onSave={saveWorkout}
                             />
                           </div>

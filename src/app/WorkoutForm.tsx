@@ -55,6 +55,7 @@ export function WorkoutForm({
   finishLabel,
   openExerciseKey = null,
   onOpenExercise,
+  onSetCompleted,
   onSave,
 }: {
   draft: DraftWorkout;
@@ -71,6 +72,7 @@ export function WorkoutForm({
   finishLabel?: string;
   openExerciseKey?: string | null;
   onOpenExercise?: (key: string | null) => void;
+  onSetCompleted?: () => void;
   onSave: () => void;
 }) {
   const [openSet, setOpenSet] = useState<{ exerciseKey: string; setKey: string } | null>(null);
@@ -86,7 +88,9 @@ export function WorkoutForm({
   }
 
   function finishSet(exercise: DraftExercise, setKey: string) {
+    const alreadyDone = Boolean(exercise.sets.find((item) => item.key === setKey)?.completed);
     updateSet(exercise.key, setKey, { completed: true });
+    if (!alreadyDone) onSetCompleted?.();
     const next = exercise.sets.find((item) => item.key !== setKey && !item.completed);
     setOpenSet(next ? { exerciseKey: exercise.key, setKey: next.key } : null);
   }
@@ -355,9 +359,11 @@ export function WorkoutForm({
                       className={`set-check${set.completed ? " on" : ""}`}
                       aria-pressed={Boolean(set.completed)}
                       aria-label={set.completed ? `Uncheck set ${setIndex + 1}` : `Check set ${setIndex + 1}`}
-                      onClick={() =>
-                        updateSet(exercise.key, set.key, { completed: !set.completed })
-                      }
+                      onClick={() => {
+                        const next = !set.completed;
+                        updateSet(exercise.key, set.key, { completed: next });
+                        if (next) onSetCompleted?.();
+                      }}
                     >
                       ✓
                     </button>
