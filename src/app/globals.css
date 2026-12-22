@@ -7,8 +7,9 @@
   --ink: #f5f7fa;
   --muted: #94a0b8;
   --meta: #647088;
-  --line: #232732;
-  --line-nested: #2a2f3d;
+  --line: rgba(255, 255, 255, 0.20);
+  --line-strong: rgba(255, 255, 255, 0.28);
+  --line-nested: rgba(255, 255, 255, 0.14);
   --accent: #3b82f6;
   --accent-hover: #2563eb;
   --accent-ink: #f5f7fa;
@@ -140,6 +141,14 @@ button {
   padding: 14px;
 }
 
+.card:hover,
+.stat:hover,
+.muscle-card:hover,
+.past-workout:hover,
+.day-start:hover {
+  border-color: var(--line-strong);
+}
+
 .split-hero h2,
 .history-card h2,
 .progress-card h2 {
@@ -236,7 +245,7 @@ textarea {
 }
 
 .day-start:hover {
-  border-color: var(--accent-line);
+  border-color: var(--line-strong);
 }
 
 .ghost {
@@ -607,6 +616,11 @@ textarea {
   letter-spacing: -0.02em;
 }
 
+.exercise-fold:hover,
+.exercise-fold.open {
+  border-color: var(--line-strong);
+}
+
 .exercise-fold.open {
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
@@ -733,6 +747,10 @@ textarea {
   overflow: hidden;
 }
 
+.muscle-card.open {
+  border-color: var(--line-strong);
+}
+
 .muscle-row {
   width: 100%;
   min-height: 56px;
@@ -818,16 +836,22 @@ textarea {
 .past-workouts-toggle {
   width: 100%;
   min-height: 44px;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg-elev);
   color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 4px;
+  padding: 8px 12px;
   font-weight: 650;
   font-size: 0.92rem;
+}
+
+.past-workouts-toggle:hover,
+.past-workouts.open .past-workouts-toggle {
+  border-color: var(--line-strong);
 }
 
 .past-workouts-meta {
