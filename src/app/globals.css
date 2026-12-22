@@ -1067,17 +1067,41 @@ textarea {
 
 .launch-splash.exit {
   pointer-events: none;
-  animation: launch-splash-out 250ms ease forwards;
+  animation: launch-splash-out 450ms ease forwards;
+}
+
+.launch-splash-stage {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  display: grid;
+  place-items: center;
 }
 
 .launch-splash-glow {
   position: absolute;
+  left: 50%;
+  top: 50%;
   width: 220px;
   height: 220px;
   border-radius: 50%;
   background: radial-gradient(circle, rgba(59, 130, 246, 0.34) 0%, rgba(59, 130, 246, 0) 70%);
   filter: blur(8px);
+  transform: translate(-50%, -50%);
   animation: launch-glow-in 700ms ease both;
+}
+
+.launch-splash-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 118px;
+  height: 118px;
+  margin: -59px 0 0 -59px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(59, 130, 246, 0.85);
+  box-shadow: 0 0 18px rgba(59, 130, 246, 0.35);
+  animation: launch-ring-pulse 700ms ease-out 40ms both;
 }
 
 .launch-splash-mark {
@@ -1086,7 +1110,7 @@ textarea {
   height: 88px;
   border-radius: 22px;
   overflow: hidden;
-  animation: launch-mark-in 620ms cubic-bezier(0.2, 0.9, 0.2, 1.15) both;
+  animation: launch-mark-in 450ms cubic-bezier(0.2, 0.9, 0.2, 1.2) both;
 }
 
 .launch-splash-mark img {
@@ -1101,7 +1125,7 @@ textarea {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  animation: launch-word-in 520ms ease 150ms both;
+  animation: launch-word-in 400ms ease 350ms both;
 }
 
 .launch-splash-word strong {
@@ -1112,26 +1136,82 @@ textarea {
 
 .launch-splash-bar {
   display: block;
-  width: 72px;
+  width: 92px;
   height: 2px;
   border-radius: 999px;
   background: #3b82f6;
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.7);
   transform-origin: center;
-  animation: launch-bar-sweep 560ms ease 180ms both;
+  animation: launch-bar-sweep 400ms ease 520ms both;
+}
+
+.launch-splash-tag {
+  position: relative;
+  overflow: hidden;
+  color: #f5f7fa;
+  font-size: 0.92rem;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  text-transform: none;
+  animation: launch-tag-in 600ms ease 750ms both;
+}
+
+.launch-splash-tag::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 20%, rgba(59, 130, 246, 0.0) 35%, rgba(255, 255, 255, 0.85) 50%, rgba(59, 130, 246, 0.55) 62%, transparent 78%);
+  transform: translateX(-120%);
+  animation: launch-tag-shimmer 700ms ease 980ms both;
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 @keyframes launch-mark-in {
   0% {
     opacity: 0;
-    transform: scale(0.84);
+    transform: scale(0.8);
   }
   70% {
     opacity: 1;
-    transform: scale(1.04);
+    transform: scale(1.06);
   }
   100% {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@keyframes launch-ring-pulse {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.72);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@keyframes launch-tag-in {
+  from {
+    opacity: 0;
+    letter-spacing: 0.42em;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    letter-spacing: 0.08em;
+    transform: translateY(0);
+  }
+}
+
+@keyframes launch-tag-shimmer {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(120%);
   }
 }
 
@@ -1160,11 +1240,11 @@ textarea {
 @keyframes launch-glow-in {
   from {
     opacity: 0;
-    transform: scale(0.7);
+    transform: translate(-50%, -50%) scale(0.7);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(-50%, -50%) scale(1);
   }
 }
 
@@ -1182,9 +1262,12 @@ textarea {
 @media (prefers-reduced-motion: reduce) {
   .launch-splash,
   .launch-splash-glow,
+  .launch-splash-ring,
   .launch-splash-mark,
   .launch-splash-word,
-  .launch-splash-bar {
+  .launch-splash-bar,
+  .launch-splash-tag,
+  .launch-splash-tag::after {
     animation: none;
   }
 }
