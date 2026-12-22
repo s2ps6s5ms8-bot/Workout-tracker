@@ -1,4 +1,4 @@
-# Workout Log
+# Trainz
 
 A mobile-first workout tracker for logging sessions, reviewing history, and checking personal bests.
 

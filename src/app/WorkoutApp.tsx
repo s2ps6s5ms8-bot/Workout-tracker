@@ -398,7 +398,7 @@ export function WorkoutApp() {
       <div className="shell">
         <header className="topbar">
           <div className="brand">
-            <h1>Workout Log</h1>
+            <h1>Trainz</h1>
             <p>{viewer}</p>
           </div>
         </header>

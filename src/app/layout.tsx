@@ -8,14 +8,22 @@ const geistSans = Geist({
 });
 
 export const metadata: Metadata = {
-  title: "Workout Log",
+  title: "Trainz",
+  applicationName: "Trainz",
   description: "Log workouts, review history, and track personal bests.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    title: "Trainz",
+    statusBarStyle: "default",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#f3efe6",
 };
 
 export default function RootLayout({
