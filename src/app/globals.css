@@ -828,6 +828,19 @@ textarea {
   }
 }
 
+.log-split-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+  padding: 0 2px;
+}
+
 .session-line {
   position: relative;
   display: flex;

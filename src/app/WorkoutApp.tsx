@@ -7,7 +7,6 @@ import { namesMatch } from "@/lib/library";
 import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
 import {
   blankDraft,
-  draftFromSplitDay,
   draftFromWorkout,
   hydrateSplitDay,
   latestDayWorkout,
@@ -17,7 +16,6 @@ import {
 } from "./draft";
 import {
   clearStoredDraft,
-  isDraftFromToday,
   readCurrentStoredDraft,
   readStoredDraft,
   storedDraftDayId,
@@ -73,6 +71,8 @@ async function readError(response: Response): Promise<string> {
 export function WorkoutApp() {
   const [tab, setTab] = useState<Tab>("log");
   const [logMode, setLogMode] = useState<LogMode>("split");
+  const [logDate, setLogDate] = useState(todayLocalIso);
+  const [historySession, setHistorySession] = useState(false);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState("You");
@@ -80,7 +80,7 @@ export function WorkoutApp() {
   const [workouts, setWorkouts] = useState<Workout[]>([]);
   const [library, setLibrary] = useState<LibraryPayload | null>(null);
   const [splits, setSplits] = useState<Split[]>([]);
-  const [useLastWeights, setUseLastWeights] = useState(true);
+  const [useLastWeights] = useState(true);
   const [progress, setProgress] = useState<ProgressSummary | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Workout | null>(null);
   const [loading, setLoading] = useState(true);
@@ -95,6 +95,8 @@ export function WorkoutApp() {
   const expandedExerciseKeyRef = useRef(expandedExerciseKey);
   const draftDayIdRef = useRef<string | null>(null);
   const logModeRef = useRef(logMode);
+  const logDateRef = useRef(logDate);
+  const historySessionRef = useRef(historySession);
   const autosaveTimer = useRef<number | null>(null);
   const savedWorkoutIdRef = useRef(savedWorkoutId);
   const autosaveChain = useRef(Promise.resolve());
@@ -106,6 +108,8 @@ export function WorkoutApp() {
   expandedDayIdRef.current = expandedDayId;
   expandedExerciseKeyRef.current = expandedExerciseKey;
   logModeRef.current = logMode;
+  logDateRef.current = logDate;
+  historySessionRef.current = historySession;
   const lastWorkout = workouts[0] ?? null;
   const recent = library?.recent ?? [];
   const activeSplit = splits.find((split) => split.isActive) ?? null;
@@ -206,8 +210,9 @@ export function WorkoutApp() {
   }
 
   function persistDraft(nextDraft = draftRef.current) {
-    if (!nextDraft.title && !expandedDayIdRef.current && logModeRef.current !== "custom") return;
-    if (logModeRef.current === "split" && nextDraft.workoutDate && !isDraftFromToday(nextDraft.workoutDate)) {
+    if (historySessionRef.current || nextDraft.id) return;
+    if (!nextDraft.title && !expandedDayIdRef.current && !draftDayIdRef.current) return;
+    if (nextDraft.workoutDate && nextDraft.workoutDate !== logDateRef.current) {
       return;
     }
     const stored = readStoredDraft();
@@ -215,7 +220,7 @@ export function WorkoutApp() {
       expandedDayIdRef.current ?? draftDayIdRef.current ?? storedDraftDayId(stored);
     draftDayIdRef.current = draftDayId;
     writeStoredDraft({
-      logMode: logModeRef.current,
+      logMode: "split",
       draftDayId,
       expandedDayId: draftDayId,
       expandedExerciseKey: expandedDayIdRef.current ? expandedExerciseKeyRef.current : null,
@@ -318,7 +323,9 @@ export function WorkoutApp() {
       : restored;
     const savedId = latest?.id ?? stored.savedWorkoutId ?? server?.id ?? null;
     draftDayIdRef.current = storedDayId;
-    setLogMode(stored.logMode);
+    setLogMode("split");
+    setHistorySession(false);
+    setLogDate(todayLocalIso());
     setExpandedDayId(null);
     setExpandedExerciseKey(null);
     setDraft(merged);
@@ -379,8 +386,9 @@ export function WorkoutApp() {
       void autosaveWorkout({ keepalive: true, flush: true });
     }
     function expireOvernightSplitDraft() {
-      if (logModeRef.current !== "split") return;
+      if (historySessionRef.current) return;
       const today = todayLocalIso();
+      if (logDateRef.current !== today) return;
       const stored = readStoredDraft();
       const liveDate = draftRef.current.workoutDate;
       const staleLive = Boolean(liveDate) && liveDate !== today;
@@ -395,6 +403,7 @@ export function WorkoutApp() {
       draftDayIdRef.current = null;
       rememberSavedWorkoutId(null);
       setDraft(fresh);
+      setLogDate(today);
       setExpandedDayId(null);
       setExpandedExerciseKey(null);
       setSaveStatus(null);
@@ -422,26 +431,31 @@ export function WorkoutApp() {
     const stored = readCurrentStoredDraft();
     const day = split.days.find((item) => item.id === dayId);
     const local =
-      stored?.logMode === "split" &&
+      stored &&
       storedDraftDayId(stored) === dayId &&
       stored.draft.title &&
-      isDraftFromToday(stored.draft.workoutDate)
+      stored.draft.workoutDate === (logDateRef.current || todayLocalIso())
         ? stored.draft
         : null;
-    const daySessions = day ? todaysDayWorkouts(day.name, todayLocalIso()) : [];
+    const sessionDate = logDateRef.current || todayLocalIso();
+    const daySessions = day ? todaysDayWorkouts(day.name, sessionDate) : [];
     const server = mergeDayWorkouts(daySessions);
     const latest = latestDayWorkout(daySessions);
-    const nextDraft = hydrateSplitDay({
-      split,
-      dayId,
-      recent,
-      useLast: useLastWeights,
-      local,
-      server,
-    });
+    const nextDraft = {
+      ...hydrateSplitDay({
+        split,
+        dayId,
+        recent,
+        useLast: useLastWeights,
+        local,
+        server,
+      }),
+      workoutDate: sessionDate,
+    };
     const savedId = latest?.id ?? (local ? stored?.savedWorkoutId : null) ?? server?.id ?? null;
     draftDayIdRef.current = dayId;
     setLogMode("split");
+    setHistorySession(false);
     setExpandedDayId(dayId);
     setExpandedExerciseKey(null);
     setDraft(nextDraft);
@@ -463,14 +477,14 @@ export function WorkoutApp() {
     openSplitDay(activeSplit, dayId);
   }
 
-  function switchLogMode(mode: LogMode) {
-    setLogMode(mode);
-    setExpandedDayId(null);
-    if (!draft.id) setDraft(blankDraft());
-    rememberSavedWorkoutId(null);
-    setSaveStatus(null);
-    setMessage(null);
-    setError(null);
+  function changeLogDate(nextDate: string) {
+    if (!nextDate) return;
+    setLogDate(nextDate);
+    logDateRef.current = nextDate;
+    if (historySessionRef.current || draftRef.current.id) return;
+    if (expandedDayIdRef.current) {
+      setDraft((current) => ({ ...current, workoutDate: nextDate }));
+    }
   }
 
   async function saveWorkout() {
@@ -482,7 +496,7 @@ export function WorkoutApp() {
       await autosaveChain.current;
       const current = draftRef.current;
       let existingId = savedWorkoutIdRef.current ?? current.id ?? null;
-      const splitSave = logModeRef.current === "split" && !current.id;
+      const splitSave = !historySessionRef.current && !current.id;
       if (!existingId && splitSave) {
         existingId = await lookupTodaysWorkoutId(current.title, current.workoutDate);
       }
@@ -505,8 +519,11 @@ export function WorkoutApp() {
       setExpandedExerciseKey(null);
       setSaveStatus(null);
       baselineRef.current = "";
+      const returnToProgress = historySessionRef.current || Boolean(current.id);
+      setHistorySession(false);
+      historySessionRef.current = false;
       setMessage(existingId ? "Workout updated." : "Workout saved.");
-      if (logModeRef.current !== "split") setTab("progress");
+      if (returnToProgress) setTab("progress");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
     } finally {
@@ -528,7 +545,7 @@ export function WorkoutApp() {
     setMessage("Workout deleted.");
   }
 
-  const showCustomLog = Boolean(draft.id) || logMode === "custom" || !activeSplit;
+  const showHistoryForm = historySession || Boolean(draft.id);
 
   return (
     <div className="app">
@@ -582,69 +599,39 @@ export function WorkoutApp() {
 
         {!loading && tab === "log" ? (
           <section className="stack">
-            {!draft.id ? (
-              <div className="segmented" role="tablist" aria-label="Log mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={logMode === "split"}
-                  className="segment"
-                  onClick={() => switchLogMode("split")}
-                >
-                  My Split
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={logMode === "custom"}
-                  className="segment"
-                  onClick={() => switchLogMode("custom")}
-                >
-                  Custom Log
-                </button>
-              </div>
-            ) : null}
-
-            {!showCustomLog && activeSplit ? (
+            {showHistoryForm ? (
+              <WorkoutForm
+                draft={draft}
+                setDraft={setDraft}
+                library={library}
+                recent={recent}
+                titleChoices={titleChoices}
+                lastWorkout={lastWorkout}
+                saving={saving}
+                heading={draft.id ? "Edit workout" : "Log workout"}
+                onSave={saveWorkout}
+              />
+            ) : activeSplit ? (
               <div className="stack">
-                <div className="card split-hero">
-                  <div className="spread">
-                    <div>
-                      <p className="eyebrow">Active split</p>
-                      <h2>{activeSplit.name}</h2>
-                    </div>
-                    <button type="button" className="chip" onClick={() => setTab("splits")}>
-                      Change
-                    </button>
-                  </div>
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={useLastWeights}
-                      onChange={(event) => {
-                        const checked = event.target.checked;
-                        setUseLastWeights(checked);
-                        if (expandedDayId) {
-                          setDraft((current) => {
-                            const refreshed = draftFromSplitDay(activeSplit, expandedDayId, recent, checked);
-                            return {
-                              ...current,
-                              exercises: current.exercises.map((exercise, exerciseIndex) => ({
-                                ...exercise,
-                                sets: exercise.sets.map((set, setIndex) => {
-                                  if (set.completed) return set;
-                                  const next = refreshed.exercises[exerciseIndex]?.sets[setIndex];
-                                  return next ? { ...set, ...next, key: set.key, completed: false } : set;
-                                }),
-                              })),
-                            };
-                          });
-                        }
-                      }}
-                    />
-                    Use last weights and reps
-                  </label>
-                </div>
+                <label className="log-split-line">
+                  <span>
+                    {activeSplit.name} · {formatDate(logDate)}
+                  </span>
+                  <input
+                    className="session-date-input"
+                    type="date"
+                    value={logDate}
+                    aria-label="Workout date"
+                    onChange={(event) => changeLogDate(event.target.value)}
+                    onClick={(event) => {
+                      try {
+                        event.currentTarget.showPicker();
+                      } catch {
+                        // Some browsers open the native picker from the tap itself.
+                      }
+                    }}
+                  />
+                </label>
 
                 <div className="day-grid">
                   {activeSplit.days.map((day) => {
@@ -689,32 +676,14 @@ export function WorkoutApp() {
                   })}
                 </div>
               </div>
-            ) : null}
-
-            {!draft.id && logMode === "split" && !activeSplit ? (
+            ) : (
               <div className="card empty stack">
                 <p>No active split yet.</p>
-                <button type="button" className="ghost" onClick={() => setTab("splits")}>
-                  Set up a split
+                <button type="button" className="primary" onClick={() => setTab("splits")}>
+                  Choose a split
                 </button>
               </div>
-            ) : null}
-
-            {showCustomLog && (draft.id || logMode === "custom" || !activeSplit) ? (
-              draft.id || logMode === "custom" ? (
-                <WorkoutForm
-                  draft={draft}
-                  setDraft={setDraft}
-                  library={library}
-                  recent={recent}
-                  titleChoices={titleChoices}
-                  lastWorkout={lastWorkout}
-                  saving={saving}
-                  heading={draft.id ? "Edit workout" : "Custom log"}
-                  onSave={saveWorkout}
-                />
-              ) : null
-            ) : null}
+            )}
           </section>
         ) : null}
 
@@ -737,14 +706,14 @@ export function WorkoutApp() {
             formatSet={formatHistorySet}
             onEdit={(workout) => {
               setDraft(draftFromWorkout(workout));
-              setLogMode("custom");
+              setHistorySession(true);
               setExpandedDayId(null);
               setTab("log");
               setMessage(null);
             }}
             onLogAgain={(workout) => {
               setDraft(draftFromWorkout(workout, true));
-              setLogMode("custom");
+              setHistorySession(true);
               setExpandedDayId(null);
               setTab("log");
               setMessage(null);
