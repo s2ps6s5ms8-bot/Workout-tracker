@@ -22,6 +22,7 @@ import {
   readStoredDraft,
   writeStoredDraft,
 } from "./draft-store";
+import { LaunchSplash } from "./LaunchSplash";
 import { ProgressPanel } from "./ProgressPanel";
 import { RestTimer } from "./RestTimer";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
@@ -518,6 +519,7 @@ export function WorkoutApp() {
 
   return (
     <div className="app">
+      <LaunchSplash />
       <RestTimer startNonce={restNonce} />
       <div className="shell">
         <header className="topbar">
