@@ -533,6 +533,47 @@ textarea {
   padding: 2px 0 4px;
 }
 
+.session-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.session-date-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.session-notes {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.session-notes-input {
+  width: 100%;
+  min-height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  padding: 10px 12px;
+  font-size: 16px;
+  resize: vertical;
+}
+
 .meta {
   color: var(--muted);
   font-size: 0.86rem;

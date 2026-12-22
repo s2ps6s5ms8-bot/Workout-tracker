@@ -30,6 +30,16 @@ function setSummary(kind: DraftExercise["kind"], set: DraftSet, setIndex: number
   return `Set ${setIndex + 1} · ${displayValue(set.weightLbs)} lb × ${displayValue(set.reps)}`;
 }
 
+function formatSessionDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  if (!year || !month || !day) return iso;
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function WorkoutForm({
   draft,
   setDraft,
@@ -41,6 +51,8 @@ export function WorkoutForm({
   heading,
   showTitleChoices = true,
   compactSets = false,
+  saveStatus = null,
+  finishLabel,
   onSave,
 }: {
   draft: DraftWorkout;
@@ -53,9 +65,12 @@ export function WorkoutForm({
   heading: string;
   showTitleChoices?: boolean;
   compactSets?: boolean;
+  saveStatus?: "saving" | "saved" | null;
+  finishLabel?: string;
   onSave: () => void;
 }) {
   const [openSet, setOpenSet] = useState<{ exerciseKey: string; setKey: string } | null>(null);
+  const [notesOpen, setNotesOpen] = useState(false);
 
   function finishSet(exercise: DraftExercise, setKey: string) {
     updateSet(exercise.key, setKey, { completed: true });
@@ -121,64 +136,87 @@ export function WorkoutForm({
 
   return (
     <div className="stack">
-      <div className="card stack">
-        <div className="spread">
-          <strong>{heading}</strong>
-          {lastWorkout && !draft.id && showTitleChoices ? (
-            <button
-              className="ghost"
-              type="button"
-              onClick={() => setDraft(draftFromWorkout(lastWorkout, true))}
-            >
-              Repeat last
-            </button>
-          ) : null}
-        </div>
-        {showTitleChoices ? (
-          <>
-            <label className="field">
-              Workout name
-              <input
-                type="text"
-                value={draft.title}
-                maxLength={80}
-                placeholder="Workout name"
-                onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-              />
-            </label>
-            <div className="chips">
-              {titleChoices.map((title) => (
-                <button
-                  key={title}
-                  type="button"
-                  className="chip"
-                  aria-pressed={namesMatch(draft.title, title)}
-                  onClick={() => setDraft({ ...draft, title })}
-                >
-                  {title}
-                </button>
-              ))}
-            </div>
-          </>
-        ) : null}
-        <label className="field">
-          Date
+      {compactSets ? (
+        <label className="session-line">
+          <span>
+            Log session · {formatSessionDate(draft.workoutDate)}
+            {saveStatus === "saving" ? " · Saving…" : saveStatus === "saved" ? " · Saved" : ""}
+          </span>
           <input
+            className="session-date-input"
             type="date"
             value={draft.workoutDate}
+            aria-label="Workout date"
             onChange={(event) => setDraft({ ...draft, workoutDate: event.target.value })}
+            onClick={(event) => {
+              try {
+                event.currentTarget.showPicker();
+              } catch {
+                // Some browsers open the native picker from the tap itself.
+              }
+            }}
           />
         </label>
-        <label className="field">
-          Notes
-          <textarea
-            value={draft.notes}
-            maxLength={2000}
-            placeholder="Optional notes"
-            onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
-          />
-        </label>
-      </div>
+      ) : (
+        <div className="card stack">
+          <div className="spread">
+            <strong>{heading}</strong>
+            {lastWorkout && !draft.id && showTitleChoices ? (
+              <button
+                className="ghost"
+                type="button"
+                onClick={() => setDraft(draftFromWorkout(lastWorkout, true))}
+              >
+                Repeat last
+              </button>
+            ) : null}
+          </div>
+          {showTitleChoices ? (
+            <>
+              <label className="field">
+                Workout name
+                <input
+                  type="text"
+                  value={draft.title}
+                  maxLength={80}
+                  placeholder="Workout name"
+                  onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+                />
+              </label>
+              <div className="chips">
+                {titleChoices.map((title) => (
+                  <button
+                    key={title}
+                    type="button"
+                    className="chip"
+                    aria-pressed={namesMatch(draft.title, title)}
+                    onClick={() => setDraft({ ...draft, title })}
+                  >
+                    {title}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+          <label className="field">
+            Date
+            <input
+              type="date"
+              value={draft.workoutDate}
+              onChange={(event) => setDraft({ ...draft, workoutDate: event.target.value })}
+            />
+          </label>
+          <label className="field">
+            Notes
+            <textarea
+              value={draft.notes}
+              maxLength={2000}
+              placeholder="Optional notes"
+              onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
+            />
+          </label>
+        </div>
+      )}
 
       {draft.exercises.map((exercise) => {
         const query = exercise.libraryQuery.trim().toLowerCase();
@@ -615,9 +653,27 @@ export function WorkoutForm({
         {compactSets ? "+ Add exercise" : "Add exercise"}
       </button>
 
+      {compactSets ? (
+        <div className="session-notes">
+          {notesOpen || draft.notes ? (
+            <textarea
+              className="session-notes-input"
+              value={draft.notes}
+              maxLength={2000}
+              placeholder="Optional notes"
+              onChange={(event) => setDraft({ ...draft, notes: event.target.value })}
+            />
+          ) : (
+            <button type="button" className="text-btn" onClick={() => setNotesOpen(true)}>
+              + Add note
+            </button>
+          )}
+        </div>
+      ) : null}
+
       <div className="savebar">
         <button type="button" className="primary" disabled={saving} onClick={onSave}>
-          {saving ? "Saving…" : draft.id ? "Save changes" : "Save workout"}
+          {saving ? "Saving…" : finishLabel ?? (draft.id ? "Save changes" : "Save workout")}
         </button>
       </div>
     </div>

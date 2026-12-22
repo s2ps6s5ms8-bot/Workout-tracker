@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { todayLocalIso } from "@/lib/dates";
 import { namesMatch } from "@/lib/library";
 import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
@@ -12,6 +12,7 @@ import {
   setFromDraft,
   type DraftWorkout,
 } from "./draft";
+import { clearStoredDraft, readStoredDraft, writeStoredDraft } from "./draft-store";
 import { ProgressPanel } from "./ProgressPanel";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
 import { SplitsPanel } from "./SplitsPanel";
@@ -71,8 +72,24 @@ export function WorkoutApp() {
   const [pendingDelete, setPendingDelete] = useState<Workout | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | null>(null);
+  const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const draftRef = useRef(draft);
+  const expandedDayIdRef = useRef(expandedDayId);
+  const logModeRef = useRef(logMode);
+  const autosaveTimer = useRef<number | null>(null);
+  const savedWorkoutIdRef = useRef(savedWorkoutId);
+  const autosaveInFlight = useRef(false);
+  const autosaveQueued = useRef(false);
+  const baselineRef = useRef<string>("");
+  const restoredRef = useRef(false);
+
+  draftRef.current = draft;
+  expandedDayIdRef.current = expandedDayId;
+  logModeRef.current = logMode;
+  savedWorkoutIdRef.current = savedWorkoutId;
 
   const lastWorkout = workouts[0] ?? null;
   const recent = library?.recent ?? [];
@@ -108,30 +125,175 @@ export function WorkoutApp() {
       .finally(() => setLoading(false));
   }, [refresh]);
 
-  const payload = useMemo<WorkoutInput>(
-    () => ({
-      title: draft.title,
-      workoutDate: draft.workoutDate,
-      notes: draft.notes,
-      exercises: draft.exercises.map((exercise) => ({
-        name: exercise.name,
-        kind: exercise.kind,
-        sets: exercise.sets.map((set) => setFromDraft(set, exercise.kind)),
-      })),
-    }),
-    [draft],
-  );
-
   const titleChoices = useMemo(() => {
     const saved = (library?.savedTitles ?? []).slice(0, 6);
     const builtIn = library?.workoutTitles ?? [];
     return [...saved, ...builtIn.filter((title) => !saved.some((item) => namesMatch(item, title)))];
   }, [library]);
 
+  function draftFingerprint(value: DraftWorkout): string {
+    return JSON.stringify({
+      title: value.title,
+      workoutDate: value.workoutDate,
+      notes: value.notes,
+      exercises: value.exercises.map((exercise) => ({
+        name: exercise.name,
+        kind: exercise.kind,
+        sets: exercise.sets.map((set) => ({
+          reps: set.reps,
+          weightLbs: set.weightLbs,
+          durationMin: set.durationMin,
+          distanceMiles: set.distanceMiles,
+          completed: Boolean(set.completed),
+        })),
+      })),
+    });
+  }
+
+  function workoutPayload(value: DraftWorkout): WorkoutInput {
+    return {
+      title: value.title,
+      workoutDate: value.workoutDate,
+      notes: value.notes,
+      exercises: value.exercises
+        .filter((exercise) => exercise.name.trim() !== "")
+        .map((exercise) => ({
+          name: exercise.name,
+          kind: exercise.kind,
+          sets: exercise.sets.map((set) => setFromDraft(set, exercise.kind)),
+        })),
+    };
+  }
+
+  function persistDraft(nextDraft = draftRef.current) {
+    if (!nextDraft.title && !expandedDayIdRef.current && logModeRef.current !== "custom") return;
+    const stored = readStoredDraft();
+    writeStoredDraft({
+      logMode: logModeRef.current,
+      expandedDayId: expandedDayIdRef.current ?? stored?.expandedDayId ?? null,
+      savedWorkoutId: savedWorkoutIdRef.current ?? nextDraft.id ?? null,
+      draft: nextDraft,
+    });
+  }
+
+  function sessionStarted(value: DraftWorkout): boolean {
+    if (value.notes.trim() !== "") return true;
+    if (value.exercises.some((exercise) => exercise.sets.some((set) => set.completed))) return true;
+    if (baselineRef.current === "restored") return true;
+    return baselineRef.current !== "" && draftFingerprint(value) !== baselineRef.current;
+  }
+
+  async function autosaveWorkout(options?: { keepalive?: boolean; flush?: boolean }) {
+    const current = draftRef.current;
+    if (logModeRef.current !== "split" || !expandedDayIdRef.current) return;
+    if (!sessionStarted(current)) return;
+    const body = workoutPayload(current);
+    if (!body.title || body.exercises.length === 0) return;
+    if (autosaveInFlight.current) {
+      autosaveQueued.current = true;
+      return;
+    }
+    autosaveInFlight.current = true;
+    if (!options?.keepalive) setSaveStatus("saving");
+    try {
+      const existingId = savedWorkoutIdRef.current ?? current.id ?? null;
+      const response = await fetch(existingId ? `/api/workouts/${existingId}` : "/api/workouts", {
+        method: existingId ? "PUT" : "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive: Boolean(options?.keepalive),
+      });
+      if (!response.ok) throw new Error(await readError(response));
+      const data = (await response.json()) as { workout?: { id: string } };
+      const savedId = data.workout?.id ?? existingId;
+      if (savedId) {
+        savedWorkoutIdRef.current = savedId;
+        setSavedWorkoutId(savedId);
+      }
+      persistDraft(draftRef.current);
+      if (!options?.keepalive) {
+        setSaveStatus("saved");
+        await refresh();
+      }
+    } catch {
+      if (!options?.keepalive) setSaveStatus(null);
+    } finally {
+      autosaveInFlight.current = false;
+      if (autosaveQueued.current) {
+        autosaveQueued.current = false;
+        void autosaveWorkout(options);
+      }
+    }
+  }
+
+  function scheduleAutosave() {
+    if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+    autosaveTimer.current = window.setTimeout(() => {
+      void autosaveWorkout();
+    }, 700);
+  }
+
+  useEffect(() => {
+    if (loading || restoredRef.current) return;
+    restoredRef.current = true;
+    const stored = readStoredDraft();
+    if (!stored) return;
+    const restored = { ...stored.draft };
+    delete restored.id;
+    let savedId = stored.savedWorkoutId;
+    if (!savedId) {
+      const match = workouts.find(
+        (workout) => workout.title === restored.title && workout.workoutDate === restored.workoutDate,
+      );
+      if (match) savedId = match.id;
+    }
+    setLogMode(stored.logMode);
+    setExpandedDayId(stored.expandedDayId);
+    setDraft(restored);
+    setSavedWorkoutId(savedId);
+    setSaveStatus(savedId ? "saved" : null);
+    baselineRef.current = "restored";
+  }, [loading, workouts]);
+
+  useEffect(() => {
+    if (loading) return;
+    persistDraft();
+    if (logMode === "split" && expandedDayId && sessionStarted(draft)) scheduleAutosave();
+    // Draft helpers close over refs and the latest render state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, expandedDayId, logMode, loading]);
+
+  useEffect(() => {
+    function flush() {
+      persistDraft();
+      void autosaveWorkout({ keepalive: true, flush: true });
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // Flush handlers read the latest draft from refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function openSplitDay(split: Split, dayId: string) {
+    const stored = readStoredDraft();
+    const restore =
+      stored?.logMode === "split" && stored.expandedDayId === dayId && stored.draft.title
+        ? stored.draft
+        : null;
+    const nextDraft = restore ?? draftFromSplitDay(split, dayId, recent, useLastWeights);
     setLogMode("split");
     setExpandedDayId(dayId);
-    setDraft(draftFromSplitDay(split, dayId, recent, useLastWeights));
+    setDraft(nextDraft);
+    setSavedWorkoutId(restore ? stored?.savedWorkoutId ?? null : null);
+    baselineRef.current = restore ? "restored" : draftFingerprint(nextDraft);
+    setSaveStatus(restore && stored?.savedWorkoutId ? "saved" : null);
     setTab("log");
     setMessage(null);
     setError(null);
@@ -141,6 +303,7 @@ export function WorkoutApp() {
     if (!activeSplit) return;
     if (expandedDayId === dayId) {
       setExpandedDayId(null);
+      persistDraft();
       return;
     }
     openSplitDay(activeSplit, dayId);
@@ -150,6 +313,8 @@ export function WorkoutApp() {
     setLogMode(mode);
     setExpandedDayId(null);
     if (!draft.id) setDraft(blankDraft());
+    setSavedWorkoutId(null);
+    setSaveStatus(null);
     setMessage(null);
     setError(null);
   }
@@ -159,17 +324,24 @@ export function WorkoutApp() {
     setError(null);
     setMessage(null);
     try {
-      const response = await fetch(draft.id ? `/api/workouts/${draft.id}` : "/api/workouts", {
-        method: draft.id ? "PUT" : "POST",
+      if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+      const current = draftRef.current;
+      const existingId = savedWorkoutIdRef.current ?? current.id;
+      const response = await fetch(existingId ? `/api/workouts/${existingId}` : "/api/workouts", {
+        method: existingId ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(workoutPayload(current)),
       });
       if (!response.ok) throw new Error(await readError(response));
       await refresh();
+      clearStoredDraft();
       setDraft(blankDraft());
+      setSavedWorkoutId(null);
       setExpandedDayId(null);
-      setMessage(draft.id ? "Workout updated." : "Workout saved.");
-      setTab("history");
+      setSaveStatus(null);
+      baselineRef.current = "";
+      setMessage(existingId ? "Workout updated." : "Workout saved.");
+      if (logModeRef.current !== "split") setTab("history");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save.");
     } finally {
@@ -324,6 +496,8 @@ export function WorkoutApp() {
                               heading="Log session"
                               showTitleChoices={false}
                               compactSets={COMPACT_SPLIT_SETS}
+                              saveStatus={saveStatus}
+                              finishLabel="Finish & save"
                               onSave={saveWorkout}
                             />
                           </div>
