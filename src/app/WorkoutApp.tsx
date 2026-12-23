@@ -26,9 +26,10 @@ import { ProgressPanel } from "./ProgressPanel";
 import { RestTimer } from "./RestTimer";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
 import { SplitsPanel } from "./SplitsPanel";
+import { TabBar, type AppTab } from "./TabBar";
 import { WorkoutForm } from "./WorkoutForm";
 
-type Tab = "log" | "splits" | "progress";
+type Tab = AppTab;
 type LogMode = "split" | "custom";
 
 function formatDate(iso: string): string {
@@ -569,28 +570,15 @@ export function WorkoutApp() {
           </div>
         </header>
 
-        <nav className="nav" aria-label="Main">
-          {(
-            [
-              ["log", draft.id ? "Edit" : "Log"],
-              ["splits", "Splits"],
-              ["progress", "Progress"],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              className="nav-btn"
-              aria-current={tab === id ? "page" : undefined}
-              onClick={() => {
-                setTab(id);
-                setMessage(null);
-                setError(null);
-              }}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <TabBar
+          tab={tab}
+          logLabel={draft.id ? "Edit" : "Log"}
+          onChange={(next) => {
+            setTab(next);
+            setMessage(null);
+            setError(null);
+          }}
+        />
 
         {error ? <div className="banner error">{error}</div> : null}
         {message ? <div className="banner ok">{message}</div> : null}
