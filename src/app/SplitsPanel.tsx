@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { findLibraryExercise, normalizeName } from "@/lib/library";
 import { SPLIT_TEMPLATES, blankSplit } from "@/lib/split-templates";
+import { WEEKDAY_PILLS, formatWeekdays, toggleWeekdayAssignment } from "@/lib/weekdays";
 import type {
   ExerciseKind,
   LibraryPayload,
@@ -28,7 +29,9 @@ type DraftExercise = {
 
 type DraftDay = {
   key: string;
+  id?: string;
   name: string;
+  weekdays: number[];
   exercises: DraftExercise[];
 };
 
@@ -99,6 +102,7 @@ function draftFromInput(input: SplitInput, id?: string): DraftSplit {
     days: input.days.map((day) => ({
       key: uid(),
       name: day.name,
+      weekdays: day.weekdays ?? [],
       exercises: day.exercises.map((exercise) => ({
         key: uid(),
         name: exercise.name,
@@ -118,11 +122,12 @@ function draftFromInput(input: SplitInput, id?: string): DraftSplit {
 }
 
 function draftFromSplit(split: Split): DraftSplit {
-  return draftFromInput(
+  const draft = draftFromInput(
     {
       name: split.name,
       days: split.days.map((day) => ({
         name: day.name,
+        weekdays: day.weekdays ?? [],
         exercises: day.exercises.map((exercise) => ({
           name: exercise.name,
           kind: exercise.kind,
@@ -137,6 +142,10 @@ function draftFromSplit(split: Split): DraftSplit {
     },
     split.id,
   );
+  return {
+    ...draft,
+    days: draft.days.map((day, index) => ({ ...day, id: split.days[index]?.id })),
+  };
 }
 
 function toInput(draft: DraftSplit): SplitInput {
@@ -144,6 +153,7 @@ function toInput(draft: DraftSplit): SplitInput {
     name: draft.name,
     days: draft.days.map((day) => ({
       name: day.name,
+      weekdays: day.weekdays,
       exercises: day.exercises.map((exercise) => ({
         name: exercise.name,
         kind: exercise.kind,
@@ -183,6 +193,9 @@ export function SplitsPanel({
   const [activeOpen, setActiveOpen] = useState(false);
   const [newSplitOpen, setNewSplitOpen] = useState(false);
   const [peekSplitId, setPeekSplitId] = useState<string | null>(null);
+  const weekdaySaveChain = useRef(Promise.resolve());
+  const draftRef = useRef<DraftSplit | null>(null);
+  draftRef.current = draft;
   const active = splits.find((split) => split.isActive) ?? null;
   const savedSplits = splits.filter((split) => !split.isActive);
 
@@ -294,6 +307,7 @@ export function SplitsPanel({
                 }
               />
             </label>
+            {weekdayPicker(day)}
             {day.exercises.map((exercise, exerciseIndex) => (
               <div className="exercise" key={exercise.key}>
                 <div className="spread">
@@ -718,7 +732,7 @@ export function SplitsPanel({
           onClick={() =>
             setDraft({
               ...draft,
-              days: [...draft.days, { key: uid(), name: `Day ${draft.days.length + 1}`, exercises: [emptyExercise()] }],
+              days: [...draft.days, { key: uid(), name: `Day ${draft.days.length + 1}`, weekdays: [], exercises: [emptyExercise()] }],
             })
           }
         >
@@ -769,6 +783,57 @@ export function SplitsPanel({
     return `${count} day${count === 1 ? "" : "s"}`;
   }
 
+  function queueWeekdaySave(splitId: string, days: { id: string; weekdays: number[] }[]) {
+    weekdaySaveChain.current = weekdaySaveChain.current
+      .then(async () => {
+        const response = await fetch(`/api/splits/${splitId}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ days }),
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        await onChanged();
+      })
+      .catch((error: unknown) => {
+        onError(error instanceof Error ? error.message : "Could not save weekdays.");
+      });
+  }
+
+  function assignDraftWeekday(dayKey: string, weekday: number) {
+    const current = draftRef.current;
+    if (!current) return;
+    const dayIndex = current.days.findIndex((day) => day.key === dayKey);
+    const days = toggleWeekdayAssignment(current.days, dayIndex, weekday);
+    const next = { ...current, days };
+    draftRef.current = next;
+    setDraft(next);
+    if (!next.id) return;
+    const payload = next.days.flatMap((day) => (day.id ? [{ id: day.id, weekdays: day.weekdays }] : []));
+    if (payload.length > 0) queueWeekdaySave(next.id, payload);
+  }
+
+  function weekdayPicker(day: DraftDay) {
+    return (
+      <div className="weekday-row" role="group" aria-label={`${day.name || "Workout day"} weekdays`}>
+        {WEEKDAY_PILLS.map((pill) => {
+          const on = day.weekdays.includes(pill.id);
+          return (
+            <button
+              key={`${day.key}-${pill.id}`}
+              type="button"
+              className={`weekday-pill${on ? " on" : ""}`}
+              aria-pressed={on}
+              aria-label={pill.label}
+              onClick={() => assignDraftWeekday(day.key, pill.id)}
+            >
+              {pill.short}
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <section className="stack splits-panel">
       {active ? (
@@ -816,6 +881,9 @@ export function SplitsPanel({
                   <span className="split-day-exercises">
                     {day.exercises.map((exercise) => exercise.name).join(" · ") || "No exercises yet"}
                   </span>
+                  {formatWeekdays(day.weekdays) ? (
+                    <span className="split-weekday-tag">{formatWeekdays(day.weekdays)}</span>
+                  ) : null}
                 </button>
               ))}
               <button type="button" className="danger split-delete-quiet" onClick={() => setPendingDelete(active)}>
@@ -893,6 +961,9 @@ export function SplitsPanel({
                         <span className="split-day-exercises">
                           {day.exercises.map((exercise) => exercise.name).join(" · ") || "No exercises yet"}
                         </span>
+                        {formatWeekdays(day.weekdays) ? (
+                          <span className="split-weekday-tag">{formatWeekdays(day.weekdays)}</span>
+                        ) : null}
                       </div>
                     ))}
                   </div>

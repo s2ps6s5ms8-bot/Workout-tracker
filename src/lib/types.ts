@@ -98,6 +98,7 @@ export type ProgressSummary = {
 
 export type SplitDayInput = {
   name: string;
+  weekdays?: number[];
   exercises: ExerciseInput[];
 };
 
@@ -118,6 +119,7 @@ export type SplitExercise = {
 export type SplitDay = {
   id: string;
   name: string;
+  weekdays: number[];
   exercises: SplitExercise[];
 };
 

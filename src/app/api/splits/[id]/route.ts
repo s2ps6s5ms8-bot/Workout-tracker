@@ -1,7 +1,8 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
-import { deleteSplit, getSplit, updateSplit } from "@/lib/splits";
+import { deleteSplit, getSplit, updateSplit, updateSplitWeekdays } from "@/lib/splits";
 import { parseSplitInput } from "@/lib/validate";
+import { normalizeWeekdays } from "@/lib/weekdays";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +47,31 @@ export async function PUT(request: Request, context: RouteContext) {
       exercises: day.exercises,
     });
   }
+  return json({ split });
+}
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const identity = await requireViewer(request);
+  if (identity instanceof Response) return identity;
+  const { id } = await context.params;
+  if (!validId(id)) return error("Split not found.", 404);
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return error("Invalid JSON.", 400);
+  }
+  if (!body || typeof body !== "object" || !Array.isArray((body as { days?: unknown }).days)) {
+    return error("Send the weekday assignments.", 400);
+  }
+  const days = ((body as { days: unknown[] }).days).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const row = item as { id?: unknown; weekdays?: unknown };
+    if (typeof row.id !== "string" || !validId(row.id)) return [];
+    return [{ id: row.id, weekdays: normalizeWeekdays(row.weekdays) }];
+  });
+  const split = await updateSplitWeekdays(ownerKey(identity), id, days);
+  if (!split) return error("Split not found.", 404);
   return json({ split });
 }
 

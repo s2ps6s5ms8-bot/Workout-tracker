@@ -1,4 +1,5 @@
 import { isIsoDate } from "./dates";
+import { normalizeWeekdays } from "./weekdays";
 import type { ExerciseInput, ExerciseKind, SetInput, SplitInput, WorkoutInput } from "./types";
 
 const MAX_TITLE = 80;
@@ -119,7 +120,7 @@ export function parseSplitInput(raw: unknown): SplitInput | { error: string } {
       if (!parsed) return { error: "Check each exercise name and set." };
       exercises.push(parsed);
     }
-    days.push({ name: dayName, exercises });
+    days.push({ name: dayName, weekdays: normalizeWeekdays(day.weekdays), exercises });
   }
   return { name, days };
 }

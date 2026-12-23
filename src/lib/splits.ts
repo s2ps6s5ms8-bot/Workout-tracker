@@ -1,5 +1,6 @@
 import { sql } from "./db";
 import type { ExerciseKind, Split, SplitInput } from "./types";
+import { normalizeWeekdays } from "./weekdays";
 
 type SplitRow = {
   id: string;
@@ -14,6 +15,7 @@ type DayRow = {
   split_id: string;
   name: string;
   sort_order: number;
+  weekdays: number[] | string | null;
 };
 
 type ExerciseRow = {
@@ -65,7 +67,7 @@ async function loadSplits(owner: string, splitId?: string): Promise<Split[]> {
 
   const splitIds = splits.map((row) => row.id);
   const days = await sql<DayRow>(
-    `select id, split_id, name, sort_order
+    `select id, split_id, name, sort_order, weekdays
      from split_days
      where owner = $1 and split_id in (${splitIds.map((_, index) => `$${index + 2}`).join(", ")})
      order by sort_order asc`,
@@ -122,6 +124,7 @@ async function loadSplits(owner: string, splitId?: string): Promise<Split[]> {
     days: (daysBySplit.get(row.id) ?? []).map((day) => ({
       id: day.id,
       name: day.name,
+      weekdays: normalizeWeekdays(day.weekdays),
       exercises: (exercisesByDay.get(day.id) ?? []).map((exercise) => ({
         id: exercise.id,
         name: exercise.name,
@@ -143,9 +146,9 @@ async function replaceDays(owner: string, splitId: string, input: SplitInput) {
   for (const [dayIndex, day] of input.days.entries()) {
     const dayId = crypto.randomUUID();
     await sql(
-      `insert into split_days (id, split_id, owner, name, sort_order)
-       values ($1, $2, $3, $4, $5)`,
-      [dayId, splitId, owner, day.name, dayIndex],
+      `insert into split_days (id, split_id, owner, name, sort_order, weekdays)
+       values ($1, $2, $3, $4, $5, $6)`,
+      [dayId, splitId, owner, day.name, dayIndex, normalizeWeekdays(day.weekdays)],
     );
     for (const [exerciseIndex, exercise] of day.exercises.entries()) {
       const exerciseId = crypto.randomUUID();
@@ -210,6 +213,25 @@ export async function updateSplit(owner: string, id: string, input: SplitInput):
     [owner, id, input.name],
   );
   await replaceDays(owner, id, input);
+  return getSplit(owner, id);
+}
+
+export async function updateSplitWeekdays(
+  owner: string,
+  id: string,
+  days: { id: string; weekdays: number[] }[],
+): Promise<Split | null> {
+  const existing = await getSplit(owner, id);
+  if (!existing) return null;
+  const allowed = new Set(existing.days.map((day) => day.id));
+  for (const day of days) {
+    if (!allowed.has(day.id)) continue;
+    await sql(
+      `update split_days set weekdays = $4 where owner = $1 and split_id = $2 and id = $3`,
+      [owner, id, day.id, normalizeWeekdays(day.weekdays)],
+    );
+  }
+  await sql(`update splits set updated_at = now() where owner = $1 and id = $2`, [owner, id]);
   return getSplit(owner, id);
 }
 

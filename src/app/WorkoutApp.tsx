@@ -2,7 +2,8 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { todayLocalIso } from "@/lib/dates";
+import { addDays, mondayOfWeek, todayLocalIso } from "@/lib/dates";
+import { WEEKDAY_PILLS, isoWeekday, weekdayLabel } from "@/lib/weekdays";
 import { namesMatch } from "@/lib/library";
 import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
 import {
@@ -31,6 +32,59 @@ import { WorkoutForm } from "./WorkoutForm";
 
 type Tab = AppTab;
 type LogMode = "split" | "custom";
+
+function WeekStrip({
+  split,
+  workouts,
+  peekWeekday,
+  onPeek,
+}: {
+  split: Split;
+  workouts: Workout[];
+  peekWeekday: number | null;
+  onPeek: (weekday: number | null) => void;
+}) {
+  const today = todayLocalIso();
+  const todayWeekday = isoWeekday(today);
+  const monday = mondayOfWeek(today);
+  const logged = new Set(workouts.map((workout) => workout.workoutDate));
+  const scheduled = new Set(split.days.flatMap((day) => day.weekdays ?? []));
+  const shown = peekWeekday ?? todayWeekday;
+  const shownDay = split.days.find((day) => (day.weekdays ?? []).includes(shown));
+  const peekLabel = `${weekdayLabel(shown)} · ${shownDay ? shownDay.name : "Rest day"}`;
+
+  return (
+    <div className="week-strip-wrap">
+      <div className="week-strip" aria-label="This week">
+        {WEEKDAY_PILLS.map((pill, index) => {
+          const date = addDays(monday, index);
+          const isToday = pill.id === todayWeekday;
+          const isPeek = peekWeekday === pill.id;
+          const isScheduled = scheduled.has(pill.id);
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              className={`week-day${isToday ? " today" : ""}${isPeek ? " peek" : ""}${isScheduled ? " scheduled" : " rest"}`}
+              aria-pressed={isPeek || (peekWeekday === null && isToday)}
+              aria-label={`${pill.label}${isScheduled ? "" : ", rest day"}`}
+              onClick={() => {
+                if (pill.id === todayWeekday || peekWeekday === pill.id) onPeek(null);
+                else onPeek(pill.id);
+              }}
+            >
+              <span>{pill.short}</span>
+              {logged.has(date) ? <i className="week-dot" /> : <i className="week-dot empty" />}
+            </button>
+          );
+        })}
+      </div>
+      {peekWeekday !== null || !scheduled.has(todayWeekday) ? (
+        <p className="week-peek">{peekWeekday === null ? "Rest day" : peekLabel}</p>
+      ) : null}
+    </div>
+  );
+}
 
 function formatDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
@@ -74,6 +128,7 @@ export function WorkoutApp() {
   const [logMode, setLogMode] = useState<LogMode>("split");
   const [logDate, setLogDate] = useState(todayLocalIso);
   const [historySession, setHistorySession] = useState(false);
+  const [peekWeekday, setPeekWeekday] = useState<number | null>(null);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState("You");
@@ -621,18 +676,31 @@ export function WorkoutApp() {
                   />
                 </label>
 
+                {activeSplit.days.some((day) => (day.weekdays ?? []).length > 0) ? (
+                  <WeekStrip
+                    split={activeSplit}
+                    workouts={workouts}
+                    peekWeekday={peekWeekday}
+                    onPeek={setPeekWeekday}
+                  />
+                ) : null}
+
                 <div className="day-grid">
                   {activeSplit.days.map((day) => {
                     const open = expandedDayId === day.id;
+                    const scheduledToday = (day.weekdays ?? []).includes(isoWeekday(todayLocalIso()));
                     return (
-                      <div className={`day-accordion${open ? " open" : ""}`} key={day.id}>
+                      <div className={`day-accordion${open ? " open" : ""}${scheduledToday ? " today" : ""}`} key={day.id}>
                         <button
                           type="button"
                           className="day-start prominent"
                           aria-expanded={open}
                           onClick={() => toggleSplitDay(day.id)}
                         >
-                          <strong>{day.name}</strong>
+                          <strong>
+                            {day.name}
+                            {scheduledToday ? <span className="today-badge">Today</span> : null}
+                          </strong>
                           <span>
                             {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
                           </span>
