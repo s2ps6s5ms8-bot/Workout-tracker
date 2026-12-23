@@ -7,11 +7,14 @@ import type {
   ProgressSummary,
   RecentExercise,
   SetInput,
+  WeeklyRecap,
   Workout,
   WorkoutInput,
 } from "./types";
 import { addDays, isIsoDate, mondayOfWeek } from "./dates";
 import { MUSCLE_GROUPS, muscleGroupFor } from "./muscles";
+import { listSplits } from "./splits";
+import { buildWeeklyRecap } from "./weekly-recap";
 
 type WorkoutRow = {
   id: string;
@@ -320,6 +323,9 @@ function changeFromHistory(history: { value: number }[]): number | null {
 export async function progressSummary(owner: string, today: string): Promise<ProgressSummary> {
   const safeToday = isIsoDate(today) ? today : new Date().toISOString().slice(0, 10);
   const workouts = await listWorkouts(owner);
+  const splits = await listSplits(owner);
+  const activeSplit = splits.find((split) => split.isActive) ?? null;
+  const weeklyRecap: WeeklyRecap = buildWeeklyRecap(workouts, activeSplit, safeToday);
   const weekStart = mondayOfWeek(safeToday);
   const weekEnd = addDays(weekStart, 6);
   const workoutsThisWeek = workouts.filter(
@@ -436,6 +442,7 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
     currentStreak,
     exercises,
     muscleGroups,
+    weeklyRecap,
   };
 }
 

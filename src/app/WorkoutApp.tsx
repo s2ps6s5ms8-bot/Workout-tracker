@@ -134,6 +134,7 @@ export function WorkoutApp() {
   const [splits, setSplits] = useState<Split[]>([]);
   const [useLastWeights] = useState(true);
   const [progress, setProgress] = useState<ProgressSummary | null>(null);
+  const [seenRecapWeek, setSeenRecapWeek] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Workout | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -195,6 +196,27 @@ export function WorkoutApp() {
       .catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not load."))
       .finally(() => setLoading(false));
   }, [refresh]);
+
+  useEffect(() => {
+    try {
+      setSeenRecapWeek(window.localStorage.getItem("trainz.weeklyRecapSeen"));
+    } catch {
+      setSeenRecapWeek(null);
+    }
+  }, []);
+
+  const recapWeek = progress?.weeklyRecap?.ready ? progress.weeklyRecap.weekStart : null;
+  const progressNotice = Boolean(recapWeek && seenRecapWeek !== recapWeek && tab !== "progress");
+
+  useEffect(() => {
+    if (tab !== "progress" || !recapWeek) return;
+    setSeenRecapWeek(recapWeek);
+    try {
+      window.localStorage.setItem("trainz.weeklyRecapSeen", recapWeek);
+    } catch {
+      // The notice can stay in memory if storage is unavailable.
+    }
+  }, [tab, recapWeek]);
 
   const titleChoices = useMemo(() => {
     const saved = (library?.savedTitles ?? []).slice(0, 6);
@@ -706,6 +728,7 @@ export function WorkoutApp() {
         <TabBar
           tab={tab}
           logLabel={draft.id ? "Edit" : "Log"}
+          progressNotice={progressNotice}
           onChange={(next) => {
             setTab(next);
             setMessage(null);

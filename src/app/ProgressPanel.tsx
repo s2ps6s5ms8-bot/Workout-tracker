@@ -78,10 +78,76 @@ export function ProgressPanel({
 }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [pastOpen, setPastOpen] = useState(false);
+  const [musclesOpen, setMusclesOpen] = useState(false);
   const groups = progress?.muscleGroups ?? [];
+  const recap = progress?.weeklyRecap ?? null;
 
   return (
     <section className="stack">
+      {recap ? (
+        <article className="week-recap">
+          <div className="week-recap-head">
+            <strong>{recap.headline}</strong>
+            {recap.weekLabel ? <span>{recap.weekLabel}</span> : null}
+          </div>
+          <p className="week-recap-overall">{recap.overall}</p>
+          {recap.comparisonNote ? <p className="week-recap-note">{recap.comparisonNote}</p> : null}
+          {recap.keepDoing.length > 0 ? (
+            <div className="week-recap-block">
+              <span>Keep doing</span>
+              <ul>
+                {recap.keepDoing.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {recap.workOn.length > 0 ? (
+            <div className="week-recap-block">
+              <span>Work on</span>
+              <ul>
+                {recap.workOn.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {recap.records.length > 0 ? (
+            <div className="week-recap-block">
+              <span>New PRs</span>
+              <ul>
+                {recap.records.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {recap.muscles.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className="week-recap-muscles-toggle"
+                aria-expanded={musclesOpen}
+                onClick={() => setMusclesOpen((open) => !open)}
+              >
+                <span>By muscle</span>
+                <span aria-hidden="true">{musclesOpen ? "▴" : "▾"}</span>
+              </button>
+              {musclesOpen ? (
+                <ul className="week-recap-muscles">
+                  {recap.muscles.map((muscle) => (
+                    <li key={muscle.name}>
+                      <strong>{muscle.name}</strong>
+                      <span>{muscle.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          ) : null}
+        </article>
+      ) : null}
+
       <div className="stats">
         <div className="stat">
           <strong>{progress?.workoutsThisWeek ?? 0}</strong>

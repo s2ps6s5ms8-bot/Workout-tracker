@@ -17,10 +17,12 @@ function clamp(value: number, min: number, max: number) {
 export function TabBar({
   tab,
   logLabel,
+  progressNotice = false,
   onChange,
 }: {
   tab: AppTab;
   logLabel: string;
+  progressNotice?: boolean;
   onChange: (tab: AppTab) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -130,6 +132,9 @@ export function TabBar({
               }}
             >
               {label}
+              {item.id === "progress" && progressNotice ? (
+                <span className="nav-notice" aria-label="New weekly recap" />
+              ) : null}
             </button>
           );
         })}

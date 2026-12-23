@@ -88,12 +88,32 @@ export type MuscleGroupProgress = {
   exercises: ExerciseProgress[];
 };
 
+export type WeeklyRecapMuscle = {
+  name: string;
+  note: string;
+};
+
+export type WeeklyRecap = {
+  ready: boolean;
+  weekStart: string | null;
+  weekEnd: string | null;
+  weekLabel: string | null;
+  headline: string;
+  overall: string;
+  comparisonNote: string | null;
+  keepDoing: string[];
+  workOn: string[];
+  records: string[];
+  muscles: WeeklyRecapMuscle[];
+};
+
 export type ProgressSummary = {
   workoutsThisWeek: number;
   totalWorkouts: number;
   currentStreak: number;
   exercises: ExerciseProgress[];
   muscleGroups: MuscleGroupProgress[];
+  weeklyRecap: WeeklyRecap;
 };
 
 export type SplitDayInput = {
