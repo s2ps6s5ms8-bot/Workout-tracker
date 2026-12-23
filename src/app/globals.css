@@ -1421,8 +1421,8 @@ textarea {
 .week-recap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
+  gap: 8px;
+  padding: 12px;
   background: var(--bg-elev);
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -1441,15 +1441,21 @@ textarea {
 }
 
 .week-recap-head span,
-.week-recap-note {
+.week-recap-note,
+.muscle-window-note {
   color: var(--muted);
   font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.muscle-window-note {
+  margin: 2px 2px 0;
 }
 
 .week-recap-overall {
   color: var(--ink);
-  font-size: 0.95rem;
-  line-height: 1.4;
+  font-size: 0.9rem;
+  line-height: 1.35;
 }
 
 .week-recap-block {

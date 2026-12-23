@@ -99,6 +99,7 @@ export type WeeklyRecap = {
   weekEnd: string | null;
   weekLabel: string | null;
   headline: string;
+  windowNote: string | null;
   overall: string;
   comparisonNote: string | null;
   keepDoing: string[];

@@ -78,7 +78,6 @@ export function ProgressPanel({
 }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [pastOpen, setPastOpen] = useState(false);
-  const [musclesOpen, setMusclesOpen] = useState(false);
   const groups = progress?.muscleGroups ?? [];
   const recap = progress?.weeklyRecap ?? null;
 
@@ -88,10 +87,9 @@ export function ProgressPanel({
         <article className="week-recap">
           <div className="week-recap-head">
             <strong>{recap.headline}</strong>
-            {recap.weekLabel ? <span>{recap.weekLabel}</span> : null}
+            {recap.windowNote ? <span>{recap.windowNote}</span> : recap.weekLabel ? <span>{recap.weekLabel}</span> : null}
           </div>
           <p className="week-recap-overall">{recap.overall}</p>
-          {recap.comparisonNote ? <p className="week-recap-note">{recap.comparisonNote}</p> : null}
           {recap.keepDoing.length > 0 ? (
             <div className="week-recap-block">
               <span>Keep doing</span>
@@ -114,36 +112,13 @@ export function ProgressPanel({
           ) : null}
           {recap.records.length > 0 ? (
             <div className="week-recap-block">
-              <span>New PRs</span>
+              <span>PRs</span>
               <ul>
                 {recap.records.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>
             </div>
-          ) : null}
-          {recap.muscles.length > 0 ? (
-            <>
-              <button
-                type="button"
-                className="week-recap-muscles-toggle"
-                aria-expanded={musclesOpen}
-                onClick={() => setMusclesOpen((open) => !open)}
-              >
-                <span>By muscle</span>
-                <span aria-hidden="true">{musclesOpen ? "▴" : "▾"}</span>
-              </button>
-              {musclesOpen ? (
-                <ul className="week-recap-muscles">
-                  {recap.muscles.map((muscle) => (
-                    <li key={muscle.name}>
-                      <strong>{muscle.name}</strong>
-                      <span>{muscle.note}</span>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
           ) : null}
         </article>
       ) : null}
@@ -163,6 +138,7 @@ export function ProgressPanel({
         </div>
       </div>
 
+      <p className="muscle-window-note">Latest session vs previous</p>
       <div className="muscle-list">
         {groups.map((group) => {
           const open = openGroup === group.name;

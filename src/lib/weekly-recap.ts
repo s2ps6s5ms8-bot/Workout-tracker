@@ -24,6 +24,7 @@ type LiftWeek = {
   muscle: string;
   score: number;
   bestSet: SetInput;
+  sessions: number;
 };
 
 function setScore(kind: ExerciseKind, set: SetInput): number | null {
@@ -71,19 +72,24 @@ function formatWeekRange(start: string, end: string): string {
   return `${startLabel}–${endLabel}`;
 }
 
-function pluralMuscle(name: string): boolean {
-  return name === "Legs" || name === "Shoulders" || name === "Biceps" || name === "Triceps";
+function formatLoad(kind: ExerciseKind, set: SetInput, withUnit: boolean): string {
+  if (kind === "cardio") {
+    if (set.distanceMiles && set.distanceMiles > 0) return withUnit ? `${set.distanceMiles} mi` : `${set.distanceMiles}`;
+    if (set.durationSeconds && set.durationSeconds > 0) {
+      const minutes = Math.round(set.durationSeconds / 60);
+      return withUnit ? `${minutes} min` : `${minutes}`;
+    }
+  }
+  if (set.weightLbs && set.weightLbs > 0) {
+    if (set.reps) return `${set.weightLbs}×${set.reps}`;
+    return withUnit ? `${set.weightLbs} lb` : `${set.weightLbs}`;
+  }
+  if (set.reps) return withUnit ? `${set.reps} reps` : `${set.reps}`;
+  return "logged";
 }
 
-function movedLine(name: string, verb: string): string {
-  return `${name} ${verb}.`;
-}
-
-function joinNames(names: string[]): string {
-  if (names.length === 0) return "";
-  if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+function sameReps(current: SetInput, previous: SetInput): boolean {
+  return (current.reps ?? null) === (previous.reps ?? null);
 }
 
 function scheduledSessions(split: Split | null): number | null {
@@ -93,12 +99,15 @@ function scheduledSessions(split: Split | null): number | null {
   return split.days.reduce((sum, day) => sum + day.weekdays.length, 0);
 }
 
-function splitMuscles(split: Split | null): string[] {
+function splitDays(split: Split | null) {
   if (!split) return [];
-  const scheduledDays = split.days.filter((day) => day.weekdays.length > 0);
-  const days = scheduledDays.length > 0 ? scheduledDays : split.days;
+  const scheduled = split.days.filter((day) => day.weekdays.length > 0);
+  return scheduled.length > 0 ? scheduled : split.days;
+}
+
+function splitMuscles(split: Split | null): string[] {
   const names = new Set<string>();
-  for (const day of days) {
+  for (const day of splitDays(split)) {
     for (const exercise of day.exercises) {
       names.add(muscleGroupFor(exercise.name, exercise.kind));
     }
@@ -106,10 +115,22 @@ function splitMuscles(split: Split | null): string[] {
   return [...names];
 }
 
+function plannedLiftForMuscle(split: Split | null, muscle: string): { exercise: string; day: string } | null {
+  for (const day of splitDays(split)) {
+    for (const exercise of day.exercises) {
+      if (muscleGroupFor(exercise.name, exercise.kind) === muscle) {
+        return { exercise: exercise.name, day: day.name };
+      }
+    }
+  }
+  return null;
+}
+
 function liftsInWeek(workouts: Workout[], start: string, end: string): Map<string, LiftWeek> {
   const lifts = new Map<string, LiftWeek>();
   for (const workout of workouts) {
     if (!inRange(workout.workoutDate, start, end)) continue;
+    const seen = new Set<string>();
     for (const exercise of workout.exercises) {
       const key = exercise.name.toLowerCase();
       let bestScore: number | null = null;
@@ -124,6 +145,8 @@ function liftsInWeek(workouts: Workout[], start: string, end: string): Map<strin
       }
       if (bestScore === null || !bestSet) continue;
       const current = lifts.get(key);
+      const sessions = (current?.sessions ?? 0) + (seen.has(key) ? 0 : 1);
+      seen.add(key);
       if (!current || bestScore > current.score) {
         lifts.set(key, {
           name: exercise.name,
@@ -131,7 +154,10 @@ function liftsInWeek(workouts: Workout[], start: string, end: string): Map<strin
           muscle: muscleGroupFor(exercise.name, exercise.kind),
           score: bestScore,
           bestSet,
+          sessions,
         });
+      } else {
+        current.sessions = sessions;
       }
     }
   }
@@ -150,22 +176,19 @@ function trendFromChange(change: number | null): "forward" | "held" | "slipped" 
   return "held";
 }
 
-function formatPr(lift: LiftWeek): string {
-  if (lift.kind === "cardio") {
-    if (lift.bestSet.distanceMiles && lift.bestSet.distanceMiles > 0) {
-      return `${lift.name} ${lift.bestSet.distanceMiles} mi`;
-    }
-    if (lift.bestSet.durationSeconds && lift.bestSet.durationSeconds > 0) {
-      return `${lift.name} ${Math.round(lift.bestSet.durationSeconds / 60)} min`;
-    }
+function liftChangeNote(current: LiftWeek, previous: LiftWeek | null, hasComparison: boolean): string {
+  const currentLoad = formatLoad(current.kind, current.bestSet, true);
+  if (!hasComparison || !previous) {
+    return current.bestSet.weightLbs
+      ? `${current.name} ${current.bestSet.weightLbs} lb · new`
+      : `${current.name} ${currentLoad} · new`;
   }
-  if (lift.bestSet.weightLbs && lift.bestSet.weightLbs > 0) {
-    return lift.bestSet.reps
-      ? `${lift.name} ${lift.bestSet.weightLbs} lb × ${lift.bestSet.reps}`
-      : `${lift.name} ${lift.bestSet.weightLbs} lb`;
+  const trend = trendFromChange(changePct(current.score, previous.score));
+  if (trend === "held") return `${current.name} ${currentLoad} · held`;
+  if (sameReps(current.bestSet, previous.bestSet) && (current.bestSet.weightLbs ?? 0) > 0) {
+    return `${current.name} ${previous.bestSet.weightLbs} → ${current.bestSet.weightLbs} lb`;
   }
-  if (lift.bestSet.reps) return `${lift.name} ${lift.bestSet.reps} reps`;
-  return lift.name;
+  return `${current.name} ${formatLoad(previous.kind, previous.bestSet, true)} → ${formatLoad(current.kind, current.bestSet, true)}`;
 }
 
 function priorBest(workouts: Workout[], before: string, name: string, kind: ExerciseKind): number | null {
@@ -191,7 +214,8 @@ function emptyRecap(today: string): WeeklyRecap {
     weekEnd: null,
     weekLabel: null,
     headline: "Weekly recap",
-    overall: `Your first weekly recap appears ${formatDay(nextMonday)}, after this week ends.`,
+    windowNote: null,
+    overall: `First recap ${formatDay(nextMonday)}.`,
     comparisonNote: null,
     keepDoing: [],
     workOn: [],
@@ -212,12 +236,10 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   const hasComparison = prevWorkouts.length > 0;
   const scheduled = scheduledSessions(split);
   const logged = weekWorkouts.length;
+  const weekLabel = formatWeekRange(window.weekStart, window.weekEnd);
+  const prevLabel = formatWeekRange(window.prevStart, window.prevEnd);
 
-  const muscleNames = [
-    ...MUSCLE_GROUPS,
-    "Other / Cardio",
-  ].filter((name, index, list) => list.indexOf(name) === index);
-
+  const muscleNames = [...MUSCLE_GROUPS, "Other / Cardio"].filter((name, index, list) => list.indexOf(name) === index);
   const planned = new Set(splitMuscles(split));
   const trained = new Set([...weekLifts.values()].map((lift) => lift.muscle));
   const trainedBefore = new Set<string>(
@@ -227,9 +249,10 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   );
 
   const muscles: WeeklyRecapMuscle[] = [];
-  const keepDoing: string[] = [];
-  const workOn: string[] = [];
+  const keepDoing: { text: string; weight: number }[] = [];
+  const workOn: { text: string; weight: number }[] = [];
   const comparableChanges: number[] = [];
+  const mentioned = new Set<string>();
 
   for (const name of muscleNames) {
     const weekMuscleLifts = [...weekLifts.values()].filter((lift) => lift.muscle === name);
@@ -238,100 +261,87 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     if (!relevant) continue;
 
     if (weekMuscleLifts.length === 0) {
-      const note = planned.has(name) || prevMuscleLifts.length > 0
-        ? `${name} ${pluralMuscle(name) ? "were" : "was"} skipped. Put ${pluralMuscle(name) ? "them" : "it"} back on next week.`
-        : `${name} ${pluralMuscle(name) ? "were" : "was"} not trained.`;
-      muscles.push({ name, note });
-      if (planned.has(name) || prevMuscleLifts.length > 0) {
-        workOn.push(`Train ${name}. It was skipped last week.`);
+      const plannedLift = plannedLiftForMuscle(split, name);
+      const skipped = planned.has(name) || prevMuscleLifts.length > 0;
+      if (skipped) {
+        workOn.push({
+          text: plannedLift ? `${name}: no sets. Add ${plannedLift.exercise}.` : `${name}: no sets.`,
+          weight: 100,
+        });
       }
       continue;
     }
 
-    const changes: number[] = [];
     for (const lift of weekMuscleLifts) {
-      const previous = prevLifts.get(lift.name.toLowerCase());
-      if (!previous) continue;
-      const change = changePct(lift.score, previous.score);
-      if (change !== null) changes.push(change);
+      const previous = prevLifts.get(lift.name.toLowerCase()) ?? null;
+      const change = previous ? changePct(lift.score, previous.score) : null;
+      if (change !== null) comparableChanges.push(change);
+      const trend = trendFromChange(change);
+      const text = liftChangeNote(lift, previous, hasComparison);
+      const weight = Math.abs(change ?? 0) + lift.score / 1000;
+      mentioned.add(lift.name.toLowerCase());
+      if (!hasComparison || trend === null || trend === "forward") {
+        keepDoing.push({ text, weight: trend === "forward" ? weight + 10 : weight });
+      } else {
+        workOn.push({ text, weight: weight + (trend === "slipped" ? 10 : 0) });
+      }
     }
-    const avg = changes.length === 0 ? null : changes.reduce((sum, value) => sum + value, 0) / changes.length;
-    if (avg !== null) comparableChanges.push(avg);
-    const trend = trendFromChange(avg);
-
-    if (!hasComparison || trend === null) {
-      const note = `${name} ${pluralMuscle(name) ? "were" : "was"} trained. Keep showing up for ${pluralMuscle(name) ? "them" : "it"}.`;
-      muscles.push({ name, note });
-      keepDoing.push(`Keep training ${name}. You got the work in.`);
-      continue;
-    }
-    if (trend === "forward") {
-      muscles.push({ name, note: `${name} moved forward. Keep the same approach.` });
-      keepDoing.push(`Keep training ${name}. ${pluralMuscle(name) ? "They" : "It"} moved forward last week.`);
-      continue;
-    }
-    if (trend === "slipped") {
-      muscles.push({ name, note: `${name} slipped. Rebuild with clean reps next week.` });
-      workOn.push(`Give ${name} extra attention. ${pluralMuscle(name) ? "They" : "It"} slipped last week.`);
-      continue;
-    }
-    muscles.push({ name, note: `${movedLine(name, "held steady")} Add a rep or a little load next week.` });
-    workOn.push(`Nudge ${name} forward. ${pluralMuscle(name) ? "They" : "It"} held steady last week.`);
   }
 
   const records: string[] = [];
   for (const lift of weekLifts.values()) {
     const previous = priorBest(workouts, window.weekStart, lift.name, lift.kind);
-    if (previous !== null && lift.score > previous) records.push(formatPr(lift));
+    if (previous !== null && lift.score > previous && !mentioned.has(lift.name.toLowerCase())) {
+      records.push(
+        lift.bestSet.weightLbs
+          ? `${lift.name} PR ${lift.bestSet.weightLbs} lb`
+          : `${lift.name} PR ${formatLoad(lift.kind, lift.bestSet, true)}`,
+      );
+    }
   }
 
-  let attendance = `You logged ${logged} workout${logged === 1 ? "" : "s"}.`;
-  if (scheduled !== null) {
-    attendance += ` Your split scheduled ${scheduled}.`;
-  }
+  const attendance = scheduled !== null ? `${logged} workouts · ${scheduled} scheduled` : `${logged} workouts`;
 
   let trendSentence: string;
   if (!hasComparison) {
-    trendSentence = "This recap covers last week on its own.";
+    trendSentence = "no prior week";
   } else if (logged === 0) {
-    trendSentence = "The week slipped because no workouts were logged.";
+    trendSentence = "no sessions";
   } else if (comparableChanges.length === 0) {
-    trendSentence = "There is not enough overlap with the week before to call a trend.";
+    trendSentence = "not enough overlap";
   } else {
     const overallChange = comparableChanges.reduce((sum, value) => sum + value, 0) / comparableChanges.length;
     const trend = trendFromChange(overallChange);
     if (scheduled !== null && logged < scheduled && trend !== "forward") {
-      trendSentence = "The week slipped on attendance.";
+      trendSentence = "missed sessions";
     } else if (trend === "forward") {
-      trendSentence = "The week as a whole moved forward.";
+      trendSentence = "moved forward";
     } else if (trend === "slipped") {
-      trendSentence = "The week as a whole slipped.";
+      trendSentence = "slipped";
     } else {
-      trendSentence = "The week as a whole held steady.";
+      trendSentence = "held";
     }
   }
 
-  if (keepDoing.length === 0 && trained.size > 0 && hasComparison) {
-    keepDoing.push(`Keep the sessions you finished for ${joinNames([...trained])}.`);
-  }
-  if (workOn.length === 0 && logged > 0) {
-    workOn.push("Keep the same weekly rhythm and look for one small improvement.");
-  }
   if (logged === 0) {
-    workOn.unshift("Log the sessions on your split next week.");
+    workOn.unshift({ text: "Log the split sessions.", weight: 200 });
   }
+
+  const pick = (items: { text: string; weight: number }[]) =>
+    [...items].sort((a, b) => b.weight - a.weight).slice(0, 4).map((item) => item.text);
 
   return {
     ready: true,
     weekStart: window.weekStart,
     weekEnd: window.weekEnd,
-    weekLabel: formatWeekRange(window.weekStart, window.weekEnd),
+    weekLabel,
     headline: "Weekly recap",
-    overall: `${attendance} ${trendSentence}`,
-    comparisonNote: hasComparison ? null : "No earlier week to compare against.",
-    keepDoing: keepDoing.slice(0, 4),
-    workOn: workOn.slice(0, 4),
-    records: records.slice(0, 4),
+    windowNote: hasComparison ? `${weekLabel} vs ${prevLabel}` : `${weekLabel} · no prior week`,
+    overall: `${attendance} · ${trendSentence}`,
+    comparisonNote: null,
+    keepDoing: pick(keepDoing),
+    workOn: pick(workOn),
+    records: records.slice(0, 3),
     muscles,
   };
 }
