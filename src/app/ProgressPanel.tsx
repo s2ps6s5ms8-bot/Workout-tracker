@@ -123,22 +123,13 @@ export function ProgressPanel({
         </article>
       ) : null}
 
-      <div className="stats">
-        <div className="stat">
-          <strong>{progress?.workoutsThisWeek ?? 0}</strong>
-          <span className="muted">This week</span>
-        </div>
-        <div className="stat">
-          <strong>{progress?.totalWorkouts ?? 0}</strong>
-          <span className="muted">Total</span>
-        </div>
-        <div className="stat">
+      <div className="progress-section-head">
+        <h2>Latest session vs previous</h2>
+        <p className="streak-chip">
           <strong>{progress?.currentStreak ?? 0}</strong>
-          <span className="muted">Day streak</span>
-        </div>
+          <span>day streak</span>
+        </p>
       </div>
-
-      <p className="muscle-window-note">Latest session vs previous</p>
       <div className="muscle-list">
         {groups.map((group) => {
           const open = openGroup === group.name;

@@ -1441,15 +1441,10 @@ textarea {
 }
 
 .week-recap-head span,
-.week-recap-note,
-.muscle-window-note {
+.week-recap-note {
   color: var(--muted);
   font-size: 0.82rem;
   line-height: 1.35;
-}
-
-.muscle-window-note {
-  margin: 2px 2px 0;
 }
 
 .week-recap-overall {
@@ -1512,24 +1507,41 @@ textarea {
   font-size: 0.88rem;
 }
 
-.stats {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+.progress-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
 }
 
-.stat {
-  background: var(--bg-elev);
+.progress-section-head h2 {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.streak-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 8px;
-  text-align: center;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  white-space: nowrap;
 }
 
-.stat strong {
-  display: block;
-  font-size: 1.3rem;
-  letter-spacing: -0.04em;
+.streak-chip strong {
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+}
+
+.streak-chip span {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 650;
 }
 
 .muscle-list {
