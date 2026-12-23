@@ -1277,6 +1277,25 @@ textarea {
   padding: 0 2px;
 }
 
+.rest-day-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+}
+
+.rest-day-card span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.other-workouts-toggle {
+  align-self: flex-start;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
 .day-accordion.today .day-start {
   border-color: rgba(59, 130, 246, 0.7);
 }

@@ -68,10 +68,7 @@ function WeekStrip({
               className={`week-day${isToday ? " today" : ""}${isPeek ? " peek" : ""}${isScheduled ? " scheduled" : " rest"}`}
               aria-pressed={isPeek || (peekWeekday === null && isToday)}
               aria-label={`${pill.label}${isScheduled ? "" : ", rest day"}`}
-              onClick={() => {
-                if (pill.id === todayWeekday || peekWeekday === pill.id) onPeek(null);
-                else onPeek(pill.id);
-              }}
+              onClick={() => onPeek(pill.id === todayWeekday ? null : pill.id)}
             >
               <span>{pill.short}</span>
               {logged.has(date) ? <i className="week-dot" /> : <i className="week-dot empty" />}
@@ -79,9 +76,7 @@ function WeekStrip({
           );
         })}
       </div>
-      {peekWeekday !== null || !scheduled.has(todayWeekday) ? (
-        <p className="week-peek">{peekWeekday === null ? "Rest day" : peekLabel}</p>
-      ) : null}
+      <p className="week-peek">{shownDay ? peekLabel : `${weekdayLabel(shown)} · Rest day`}</p>
     </div>
   );
 }
@@ -129,6 +124,7 @@ export function WorkoutApp() {
   const [logDate, setLogDate] = useState(todayLocalIso);
   const [historySession, setHistorySession] = useState(false);
   const [peekWeekday, setPeekWeekday] = useState<number | null>(null);
+  const [showOtherWorkouts, setShowOtherWorkouts] = useState(false);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
   const [viewer, setViewer] = useState("You");
@@ -764,12 +760,28 @@ export function WorkoutApp() {
                     split={activeSplit}
                     workouts={workouts}
                     peekWeekday={peekWeekday}
-                    onPeek={setPeekWeekday}
+                    onPeek={(weekday) => {
+                      setPeekWeekday(weekday);
+                      setShowOtherWorkouts(false);
+                      if (expandedDayId) {
+                        setExpandedDayId(null);
+                        setExpandedExerciseKey(null);
+                        persistDraft();
+                      }
+                    }}
                   />
                 ) : null}
 
-                <div className="day-grid">
-                  {activeSplit.days.map((day) => {
+                {(() => {
+                  const scheduleOn = activeSplit.days.some((day) => (day.weekdays ?? []).length > 0);
+                  const selectedWeekday = peekWeekday ?? isoWeekday(todayLocalIso());
+                  const scheduledDays = scheduleOn
+                    ? activeSplit.days.filter((day) => (day.weekdays ?? []).includes(selectedWeekday))
+                    : activeSplit.days;
+                  const otherDays = scheduleOn
+                    ? activeSplit.days.filter((day) => !scheduledDays.some((item) => item.id === day.id))
+                    : [];
+                  const renderDay = (day: (typeof activeSplit.days)[number]) => {
                     const open = expandedDayId === day.id;
                     const scheduledToday = (day.weekdays ?? []).includes(isoWeekday(todayLocalIso()));
                     return (
@@ -812,8 +824,37 @@ export function WorkoutApp() {
                         ) : null}
                       </div>
                     );
-                  })}
-                </div>
+                  };
+                  return (
+                    <>
+                      {scheduleOn && scheduledDays.length === 0 ? (
+                        <div className="card rest-day-card">
+                          <strong>Rest day</strong>
+                          <span>No workout scheduled for {weekdayLabel(selectedWeekday)}.</span>
+                        </div>
+                      ) : (
+                        <div className="day-grid">{scheduledDays.map(renderDay)}</div>
+                      )}
+                      {scheduleOn && otherDays.length > 0 ? (
+                        <>
+                          <button
+                            type="button"
+                            className="text-btn other-workouts-toggle"
+                            aria-expanded={showOtherWorkouts}
+                            onClick={() => setShowOtherWorkouts((open) => !open)}
+                          >
+                            {showOtherWorkouts
+                              ? "Hide other workouts"
+                              : scheduledDays.length === 0
+                                ? "Log another workout"
+                                : "Show other workouts"}
+                          </button>
+                          {showOtherWorkouts ? <div className="day-grid">{otherDays.map(renderDay)}</div> : null}
+                        </>
+                      ) : null}
+                    </>
+                  );
+                })()}
               </div>
             ) : (
               <div className="card empty stack">
