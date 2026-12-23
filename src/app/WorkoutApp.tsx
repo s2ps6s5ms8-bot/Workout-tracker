@@ -357,6 +357,10 @@ export function WorkoutApp() {
     restoredRef.current = true;
     const stored = readCurrentStoredDraft();
     if (!stored) return;
+    if (isStaleSavedDraft(stored)) {
+      discardStaleDraft();
+      return;
+    }
     const restored = { ...stored.draft };
     delete restored.id;
     const storedDayId = storedDraftDayId(stored);
@@ -485,13 +489,15 @@ export function WorkoutApp() {
 
   function openSplitDay(split: Split, dayId: string) {
     const stored = readCurrentStoredDraft();
+    if (stored && isStaleSavedDraft(stored)) discardStaleDraft();
+    const liveStored = stored && !isStaleSavedDraft(stored) ? stored : null;
     const day = split.days.find((item) => item.id === dayId);
     const local =
-      stored &&
-      storedDraftDayId(stored) === dayId &&
-      stored.draft.title &&
-      stored.draft.workoutDate === (logDateRef.current || todayLocalIso())
-        ? stored.draft
+      liveStored &&
+      storedDraftDayId(liveStored) === dayId &&
+      liveStored.draft.title &&
+      liveStored.draft.workoutDate === (logDateRef.current || todayLocalIso())
+        ? liveStored.draft
         : null;
     const sessionDate = logDateRef.current || todayLocalIso();
     const daySessions = day ? todaysDayWorkouts(day.name, sessionDate) : [];
@@ -508,7 +514,7 @@ export function WorkoutApp() {
       }),
       workoutDate: sessionDate,
     };
-    const savedId = latest?.id ?? (local ? stored?.savedWorkoutId : null) ?? server?.id ?? null;
+    const savedId = latest?.id ?? (local ? liveStored?.savedWorkoutId : null) ?? server?.id ?? null;
     draftDayIdRef.current = dayId;
     setLogMode("split");
     setHistorySession(false);
@@ -543,6 +549,57 @@ export function WorkoutApp() {
     }
   }
 
+  function hasCheckedSet(value: DraftWorkout): boolean {
+    return value.exercises.some((exercise) => exercise.sets.some((set) => set.completed));
+  }
+
+  function splitDayForDraft(dayId: string | null, title: string) {
+    return (
+      splits.flatMap((split) => split.days).find((day) => day.id === dayId) ??
+      splits.flatMap((split) => split.days).find((day) => namesMatch(day.name, title)) ??
+      null
+    );
+  }
+
+  function draftMatchesWorkout(
+    stored: { savedWorkoutId: string | null; draftDayId?: string | null; expandedDayId: string | null; draft: DraftWorkout } | null,
+    workout: Workout,
+  ): boolean {
+    if (!stored) return false;
+    if (stored.savedWorkoutId === workout.id || stored.draft.id === workout.id) return true;
+    if (stored.draft.workoutDate !== workout.workoutDate) return false;
+    const day = splitDayForDraft(stored.draftDayId ?? stored.expandedDayId ?? null, stored.draft.title);
+    return Boolean(day && namesMatch(day.name, workout.title)) || namesMatch(stored.draft.title, workout.title);
+  }
+
+  function isStaleSavedDraft(
+    stored: { savedWorkoutId: string | null; draft: DraftWorkout } | null,
+    source = workouts,
+  ): boolean {
+    if (!stored) return false;
+    if (stored.savedWorkoutId) return !source.some((workout) => workout.id === stored.savedWorkoutId);
+    if (!hasCheckedSet(stored.draft)) return false;
+    return !source.some(
+      (workout) =>
+        workout.workoutDate === stored.draft.workoutDate && namesMatch(workout.title, stored.draft.title),
+    );
+  }
+
+  function discardStaleDraft() {
+    clearStoredDraft();
+    draftDayIdRef.current = null;
+    expandedDayIdRef.current = null;
+    expandedExerciseKeyRef.current = null;
+    const fresh = blankDraft();
+    draftRef.current = fresh;
+    setDraft(fresh);
+    rememberSavedWorkoutId(null);
+    setExpandedDayId(null);
+    setExpandedExerciseKey(null);
+    setSaveStatus(null);
+    baselineRef.current = "";
+  }
+
   async function saveWorkout() {
     setSaving(true);
     setError(null);
@@ -553,13 +610,14 @@ export function WorkoutApp() {
       const current = draftRef.current;
       let existingId = savedWorkoutIdRef.current ?? current.id ?? null;
       const splitSave = !historySessionRef.current && !current.id;
+      if (splitSave && !hasCheckedSet(current)) {
+        setSaving(false);
+        return;
+      }
       if (!existingId && splitSave) {
         existingId = await lookupTodaysWorkoutId(current.title, current.workoutDate);
       }
-      const payload = workoutPayload(
-        current,
-        current.exercises.some((exercise) => exercise.sets.some((set) => set.completed)),
-      );
+      const payload = workoutPayload(current, splitSave || hasCheckedSet(current));
       const response = await fetch(existingId ? `/api/workouts/${existingId}` : "/api/workouts", {
         method: existingId ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
@@ -590,13 +648,25 @@ export function WorkoutApp() {
   async function confirmDelete() {
     if (!pendingDelete) return;
     setError(null);
-    const response = await fetch(`/api/workouts/${pendingDelete.id}`, { method: "DELETE" });
+    if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+    await autosaveChain.current;
+    const deleted = pendingDelete;
+    const response = await fetch(`/api/workouts/${deleted.id}`, { method: "DELETE" });
     if (!response.ok && response.status !== 204) {
       setError(await readError(response));
       return;
     }
     setPendingDelete(null);
-    if (draft.id === pendingDelete.id) setDraft(blankDraft());
+    const stored = readStoredDraft();
+    const liveDraft = {
+      savedWorkoutId: savedWorkoutIdRef.current,
+      draftDayId: draftDayIdRef.current,
+      expandedDayId: expandedDayIdRef.current,
+      draft: draftRef.current,
+    };
+    if (draftMatchesWorkout(stored, deleted) || draftMatchesWorkout(liveDraft, deleted) || draft.id === deleted.id) {
+      discardStaleDraft();
+    }
     await refresh();
     setMessage("Workout deleted.");
   }

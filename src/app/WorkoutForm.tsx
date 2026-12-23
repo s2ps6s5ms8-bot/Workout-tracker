@@ -65,7 +65,12 @@ export function WorkoutForm({
   onSave: () => void;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const [finishHint, setFinishHint] = useState(false);
   const [localExerciseKey, setLocalExerciseKey] = useState<string | null>(openExerciseKey);
+  const checkedSetCount = draft.exercises.reduce(
+    (count, exercise) => count + exercise.sets.filter((set) => set.completed).length,
+    0,
+  );
 
   const expandedExerciseKey = onOpenExercise ? openExerciseKey : localExerciseKey;
 
@@ -971,7 +976,23 @@ export function WorkoutForm({
       ) : null}
 
       <div className="savebar">
-        <button type="button" className="primary" disabled={saving} onClick={onSave}>
+        {compactSets && finishHint && checkedSetCount === 0 ? (
+          <p className="hint finish-hint">Check off at least one set first</p>
+        ) : null}
+        <button
+          type="button"
+          className={`primary${compactSets && checkedSetCount === 0 ? " dimmed" : ""}`}
+          disabled={saving}
+          aria-disabled={compactSets && checkedSetCount === 0}
+          onClick={() => {
+            if (compactSets && checkedSetCount === 0) {
+              setFinishHint(true);
+              return;
+            }
+            setFinishHint(false);
+            onSave();
+          }}
+        >
           {saving ? "Saving…" : finishLabel ?? (draft.id ? "Save changes" : "Save workout")}
         </button>
       </div>

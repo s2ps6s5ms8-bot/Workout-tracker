@@ -507,6 +507,15 @@ textarea {
   padding-top: 4px;
 }
 
+.savebar .primary.dimmed {
+  opacity: 0.45;
+}
+
+.finish-hint {
+  margin: 0 0 6px;
+  text-align: center;
+}
+
 .nav {
   position: fixed;
   left: 0;
