@@ -352,12 +352,34 @@ export function SplitsPanel({
                   </span>
                 </button>
                 {exerciseOpen ? (
-              <div className="exercise">
-                <div className="spread">
-                  <strong>{normalizeName(exercise.name) || `Exercise ${exerciseIndex + 1}`}</strong>
+              <div className="exercise split-exercise-editor">
+                <div className="split-exercise-toolbar">
+                  <input
+                    className="exercise-name-input"
+                    type="text"
+                    value={exercise.name}
+                    maxLength={80}
+                    placeholder="Exercise name"
+                    aria-label="Exercise name"
+                    list={`split-exercises-${exercise.key}`}
+                    onChange={(event) => {
+                      const name = event.target.value;
+                      const match = findLibraryExercise(name);
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({
+                        ...entry,
+                        name,
+                        kind: match?.kind ?? entry.kind,
+                      }));
+                    }}
+                  />
+                  <datalist id={`split-exercises-${exercise.key}`}>
+                    {libraryNames.map((name) => (
+                      <option key={name} value={name} />
+                    ))}
+                  </datalist>
                   <button
                     type="button"
-                    className="danger"
+                    className="text-btn split-remove-exercise"
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -378,377 +400,224 @@ export function SplitsPanel({
                     Remove
                   </button>
                 </div>
-                <label className="field">
-                  Exercise name
-                  <input
-                    type="text"
-                    value={exercise.name}
-                    maxLength={80}
-                    placeholder="Type any exercise name"
-                    list={`split-exercises-${exercise.key}`}
-                    onChange={(event) => {
-                      const name = event.target.value;
-                      const match = findLibraryExercise(name);
-                      setDraft({
-                        ...draft,
-                        days: draft.days.map((item) =>
-                          item.key === day.key
-                            ? {
-                                ...item,
-                                exercises: item.exercises.map((entry) =>
-                                  entry.key === exercise.key
-                                    ? { ...entry, name, kind: match?.kind ?? entry.kind }
-                                    : entry,
-                                ),
-                              }
-                            : item,
-                        ),
-                      });
-                    }}
-                  />
-                  <datalist id={`split-exercises-${exercise.key}`}>
-                    {libraryNames.map((name) => (
-                      <option key={name} value={name} />
-                    ))}
-                  </datalist>
-                </label>
-                <div className="chips">
+                <div className="segmented split-kind-toggle" role="group" aria-label="Exercise type">
                   <button
                     type="button"
-                    className="chip"
+                    className="segment"
                     aria-pressed={exercise.kind === "strength"}
                     onClick={() =>
-                      setDraft({
-                        ...draft,
-                        days: draft.days.map((item) =>
-                          item.key === day.key
-                            ? {
-                                ...item,
-                                exercises: item.exercises.map((entry) =>
-                                  entry.key === exercise.key ? { ...entry, kind: "strength" } : entry,
-                                ),
-                              }
-                            : item,
-                        ),
-                      })
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({ ...entry, kind: "strength" }))
                     }
                   >
                     Strength
                   </button>
                   <button
                     type="button"
-                    className="chip"
+                    className="segment"
                     aria-pressed={exercise.kind === "cardio"}
                     onClick={() =>
-                      setDraft({
-                        ...draft,
-                        days: draft.days.map((item) =>
-                          item.key === day.key
-                            ? {
-                                ...item,
-                                exercises: item.exercises.map((entry) =>
-                                  entry.key === exercise.key ? { ...entry, kind: "cardio" } : entry,
-                                ),
-                              }
-                            : item,
-                        ),
-                      })
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({ ...entry, kind: "cardio" }))
                     }
                   >
                     Cardio
                   </button>
                 </div>
                 {exercise.sets.map((set, setIndex) => (
-                  <div className="set-card" key={set.key}>
-                    <strong className="set-label">Set {setIndex + 1}.</strong>
+                  <div className="split-set-row" key={set.key}>
+                    <span className="split-set-num">{setIndex + 1}</span>
                     {exercise.kind === "strength" ? (
-                      <div className="set-metrics">
-                        <div className="metric">
-                          <div className="metric-label">Weight (lbs)</div>
-                          <div className="stepper">
-                            <button
-                              type="button"
-                              className="step-btn"
-                              onClick={() =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, weightLbs: bump(row.weightLbs, -5) }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            >
-                              −5
-                            </button>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              aria-label="Weight in pounds"
-                              value={set.weightLbs}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, weightLbs: event.target.value }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="step-btn"
-                              onClick={() =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, weightLbs: bump(row.weightLbs, 5) }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            >
-                              +5
-                            </button>
-                          </div>
-                        </div>
-                        <div className="set-amp">&</div>
-                        <div className="metric">
-                          <div className="metric-label">Reps</div>
-                          <div className="stepper">
-                            <button
-                              type="button"
-                              className="step-btn"
-                              onClick={() =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, reps: bump(row.reps, -1) }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            >
-                              −1
-                            </button>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              aria-label="Reps"
-                              value={set.reps}
-                              onChange={(event) =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, reps: event.target.value }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            />
-                            <button
-                              type="button"
-                              className="step-btn"
-                              onClick={() =>
-                                setDraft({
-                                  ...draft,
-                                  days: draft.days.map((item) =>
-                                    item.key === day.key
-                                      ? {
-                                          ...item,
-                                          exercises: item.exercises.map((entry) =>
-                                            entry.key === exercise.key
-                                              ? {
-                                                  ...entry,
-                                                  sets: entry.sets.map((row) =>
-                                                    row.key === set.key
-                                                      ? { ...row, reps: bump(row.reps, 1) }
-                                                      : row,
-                                                  ),
-                                                }
-                                              : entry,
-                                          ),
-                                        }
-                                      : item,
-                                  ),
-                                })
-                              }
-                            >
-                              +1
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="set-metrics">
-                        <label className="field">
-                          Minutes
+                      <>
+                        <div className="split-mini-stepper">
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Subtract 5 pounds"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                weightLbs: bump(set.weightLbs, -5),
+                              })
+                            }
+                          >
+                            −
+                          </button>
                           <input
                             type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step={0.5}
+                            aria-label="Weight in pounds"
+                            value={set.weightLbs}
+                            onChange={(event) =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                weightLbs: event.target.value,
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Add 5 pounds"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                weightLbs: bump(set.weightLbs, 5),
+                              })
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="split-mini-stepper">
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Subtract 1 rep"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                reps: bump(set.reps, -1),
+                              })
+                            }
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            step={1}
+                            aria-label="Reps"
+                            value={set.reps}
+                            onChange={(event) =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                reps: event.target.value,
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Add 1 rep"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                reps: bump(set.reps, 1),
+                              })
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="split-mini-stepper">
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Subtract 1 minute"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                durationMin: bump(set.durationMin, -1),
+                              })
+                            }
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step={0.5}
+                            aria-label="Minutes"
                             value={set.durationMin}
                             onChange={(event) =>
-                              setDraft({
-                                ...draft,
-                                days: draft.days.map((item) =>
-                                  item.key === day.key
-                                    ? {
-                                        ...item,
-                                        exercises: item.exercises.map((entry) =>
-                                          entry.key === exercise.key
-                                            ? {
-                                                ...entry,
-                                                sets: entry.sets.map((row) =>
-                                                  row.key === set.key
-                                                    ? { ...row, durationMin: event.target.value }
-                                                    : row,
-                                                ),
-                                              }
-                                            : entry,
-                                        ),
-                                      }
-                                    : item,
-                                ),
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                durationMin: event.target.value,
                               })
                             }
                           />
-                        </label>
-                        <div className="set-amp">&</div>
-                        <label className="field">
-                          Miles
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Add 1 minute"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                durationMin: bump(set.durationMin, 1),
+                              })
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                        <div className="split-mini-stepper">
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Subtract 0.1 miles"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                distanceMiles: bump(set.distanceMiles, -0.1),
+                              })
+                            }
+                          >
+                            −
+                          </button>
                           <input
                             type="number"
+                            inputMode="decimal"
+                            min={0}
+                            step={0.1}
+                            aria-label="Miles"
                             value={set.distanceMiles}
                             onChange={(event) =>
-                              setDraft({
-                                ...draft,
-                                days: draft.days.map((item) =>
-                                  item.key === day.key
-                                    ? {
-                                        ...item,
-                                        exercises: item.exercises.map((entry) =>
-                                          entry.key === exercise.key
-                                            ? {
-                                                ...entry,
-                                                sets: entry.sets.map((row) =>
-                                                  row.key === set.key
-                                                    ? { ...row, distanceMiles: event.target.value }
-                                                    : row,
-                                                ),
-                                              }
-                                            : entry,
-                                        ),
-                                      }
-                                    : item,
-                                ),
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                distanceMiles: event.target.value,
                               })
                             }
                           />
-                        </label>
-                      </div>
+                          <button
+                            type="button"
+                            className="step-btn"
+                            aria-label="Add 0.1 miles"
+                            onClick={() =>
+                              updateDraftSet(day.key, exercise.key, set.key, {
+                                distanceMiles: bump(set.distanceMiles, 0.1),
+                              })
+                            }
+                          >
+                            +
+                          </button>
+                        </div>
+                      </>
                     )}
+                    <button
+                      type="button"
+                      className="split-set-remove"
+                      aria-label={`Remove set ${setIndex + 1}`}
+                      disabled={exercise.sets.length === 1}
+                      onClick={() =>
+                        updateDraftExercise(day.key, exercise.key, (entry) => ({
+                          ...entry,
+                          sets:
+                            entry.sets.length === 1
+                              ? entry.sets
+                              : entry.sets.filter((row) => row.key !== set.key),
+                        }))
+                      }
+                    >
+                      ✕
+                    </button>
                   </div>
                 ))}
                 <button
                   type="button"
-                  className="ghost"
+                  className="text-btn"
                   onClick={() =>
-                    setDraft({
-                      ...draft,
-                      days: draft.days.map((item) =>
-                        item.key === day.key
-                          ? {
-                              ...item,
-                              exercises: item.exercises.map((entry) =>
-                                entry.key === exercise.key
-                                  ? {
-                                      ...entry,
-                                      sets: [...entry.sets, emptySet(entry.sets[entry.sets.length - 1])],
-                                    }
-                                  : entry,
-                              ),
-                            }
-                          : item,
-                      ),
-                    })
+                    updateDraftExercise(day.key, exercise.key, (entry) => ({
+                      ...entry,
+                      sets: [...entry.sets, emptySet(entry.sets[entry.sets.length - 1])],
+                    }))
                   }
                 >
-                  Add set
+                  + Add set
                 </button>
               </div>
                 ) : null}
@@ -831,6 +700,41 @@ export function SplitsPanel({
         ) : null}
       </section>
     );
+  }
+
+  function updateDraftExercise(
+    dayKey: string,
+    exerciseKey: string,
+    updater: (exercise: DraftExercise) => DraftExercise,
+  ) {
+    setDraft((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        days: current.days.map((day) =>
+          day.key === dayKey
+            ? {
+                ...day,
+                exercises: day.exercises.map((exercise) =>
+                  exercise.key === exerciseKey ? updater(exercise) : exercise,
+                ),
+              }
+            : day,
+        ),
+      };
+    });
+  }
+
+  function updateDraftSet(
+    dayKey: string,
+    exerciseKey: string,
+    setKey: string,
+    patch: Partial<DraftSet>,
+  ) {
+    updateDraftExercise(dayKey, exerciseKey, (exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set) => (set.key === setKey ? { ...set, ...patch } : set)),
+    }));
   }
 
   function openBuilder(next: DraftSplit, expandFirstDay = false) {

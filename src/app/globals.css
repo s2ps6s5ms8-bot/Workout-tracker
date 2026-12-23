@@ -942,6 +942,102 @@ textarea {
   min-width: 0;
 }
 
+.split-exercise-editor {
+  gap: 8px;
+  padding: 10px;
+}
+
+.split-exercise-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.split-exercise-toolbar .exercise-name-input {
+  min-height: 40px;
+  padding: 8px 10px;
+}
+
+.split-remove-exercise {
+  color: var(--danger);
+  min-height: 36px;
+  padding: 0 2px;
+}
+
+.split-kind-toggle {
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--bg-inset);
+  border-color: var(--line-nested);
+}
+
+.split-kind-toggle .segment {
+  min-height: 34px;
+  border-radius: 9px;
+  font-size: 0.86rem;
+}
+
+.split-kind-toggle .segment[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.split-set-row {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  gap: 6px;
+  align-items: center;
+  min-height: 40px;
+  padding: 4px 6px;
+  border: 1px solid var(--line-nested);
+  border-radius: 12px;
+  background: var(--bg-inset);
+}
+
+.split-set-num {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.split-mini-stepper {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  gap: 3px;
+  align-items: center;
+}
+
+.split-mini-stepper .step-btn {
+  width: 28px;
+  min-height: 32px;
+  border-radius: 8px;
+  font-size: 0.95rem;
+}
+
+.split-mini-stepper input {
+  min-height: 32px;
+  padding: 4px 2px;
+  font-size: 0.95rem;
+  border-radius: 8px;
+}
+
+.split-set-remove {
+  width: 28px;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--meta);
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0;
+}
+
+.split-set-remove:disabled {
+  opacity: 0.35;
+}
+
 .weekday-row {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
