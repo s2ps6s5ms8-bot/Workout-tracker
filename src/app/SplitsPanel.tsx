@@ -193,6 +193,8 @@ export function SplitsPanel({
   const [activeOpen, setActiveOpen] = useState(false);
   const [newSplitOpen, setNewSplitOpen] = useState(false);
   const [peekSplitId, setPeekSplitId] = useState<string | null>(null);
+  const [openDayKey, setOpenDayKey] = useState<string | null>(null);
+  const [openExerciseKey, setOpenExerciseKey] = useState<string | null>(null);
   const weekdaySaveChain = useRef(Promise.resolve());
   const draftRef = useRef<DraftSplit | null>(null);
   draftRef.current = draft;
@@ -273,8 +275,34 @@ export function SplitsPanel({
           <p className="hint">Editing a split leaves logged workouts unchanged.</p>
         </div>
 
-        {draft.days.map((day, dayIndex) => (
-          <article className="card stack" key={day.key}>
+        {draft.days.map((day, dayIndex) => {
+          const dayOpen = openDayKey === day.key;
+          return (
+          <article className={`card split-builder-day${dayOpen ? " open" : ""}`} key={day.key}>
+            <div className="split-builder-day-head">
+              <button
+                type="button"
+                className="split-builder-day-toggle"
+                aria-expanded={dayOpen}
+                onClick={() => {
+                  setOpenDayKey(dayOpen ? null : day.key);
+                  setOpenExerciseKey(null);
+                }}
+              >
+                <span className="split-builder-day-copy">
+                  <strong>{day.name.trim() || `Day ${dayIndex + 1}`}</strong>
+                  <span>
+                    {day.exercises.length} exercise{day.exercises.length === 1 ? "" : "s"}
+                  </span>
+                </span>
+                <span className="split-chevron" aria-hidden="true">
+                  {dayOpen ? "▴" : "▾"}
+                </span>
+              </button>
+              {weekdayPicker(day)}
+            </div>
+            {dayOpen ? (
+            <div className="stack split-builder-day-body">
             <div className="spread">
               <strong>Day {dayIndex + 1}</strong>
               <button
@@ -307,9 +335,24 @@ export function SplitsPanel({
                 }
               />
             </label>
-            {weekdayPicker(day)}
-            {day.exercises.map((exercise, exerciseIndex) => (
-              <div className="exercise" key={exercise.key}>
+            {day.exercises.map((exercise, exerciseIndex) => {
+              const exerciseOpen = openExerciseKey === exercise.key;
+              return (
+              <div className={`split-builder-exercise${exerciseOpen ? " open" : ""}`} key={exercise.key}>
+                <button
+                  type="button"
+                  className="split-exercise-fold"
+                  aria-expanded={exerciseOpen}
+                  onClick={() => setOpenExerciseKey(exerciseOpen ? null : exercise.key)}
+                >
+                  <strong>{normalizeName(exercise.name) || `Exercise ${exerciseIndex + 1}`}</strong>
+                  <span>{exerciseSummary(exercise)}</span>
+                  <span className="split-chevron" aria-hidden="true">
+                    {exerciseOpen ? "▴" : "▾"}
+                  </span>
+                </button>
+                {exerciseOpen ? (
+              <div className="exercise">
                 <div className="spread">
                   <strong>{normalizeName(exercise.name) || `Exercise ${exerciseIndex + 1}`}</strong>
                   <button
@@ -708,35 +751,51 @@ export function SplitsPanel({
                   Add set
                 </button>
               </div>
-            ))}
+                ) : null}
+              </div>
+              );
+            })}
             <button
               type="button"
               className="ghost"
-              onClick={() =>
+              onClick={() => {
+                const exercise = emptyExercise();
                 setDraft({
                   ...draft,
                   days: draft.days.map((item) =>
-                    item.key === day.key ? { ...item, exercises: [...item.exercises, emptyExercise()] } : item,
+                    item.key === day.key ? { ...item, exercises: [...item.exercises, exercise] } : item,
                   ),
-                })
-              }
+                });
+                setOpenExerciseKey(exercise.key);
+              }}
             >
-              Add exercise
+              + Add exercise
             </button>
+            </div>
+            ) : null}
           </article>
-        ))}
+          );
+        })}
 
         <button
           type="button"
           className="ghost"
-          onClick={() =>
+          onClick={() => {
+            const day = {
+              key: uid(),
+              name: `Day ${draft.days.length + 1}`,
+              weekdays: [],
+              exercises: [emptyExercise()],
+            };
             setDraft({
               ...draft,
-              days: [...draft.days, { key: uid(), name: `Day ${draft.days.length + 1}`, weekdays: [], exercises: [emptyExercise()] }],
-            })
-          }
+              days: [...draft.days, day],
+            });
+            setOpenDayKey(day.key);
+            setOpenExerciseKey(null);
+          }}
         >
-          Add workout day
+          + Add day
         </button>
         <button type="button" className="primary" disabled={saving} onClick={saveDraft}>
           {saving ? "Saving…" : "Save split"}
@@ -774,9 +833,18 @@ export function SplitsPanel({
     );
   }
 
-  function openBuilder(next: DraftSplit) {
+  function openBuilder(next: DraftSplit, expandFirstDay = false) {
     setNewSplitOpen(false);
+    setOpenDayKey(expandFirstDay ? next.days[0]?.key ?? null : null);
+    setOpenExerciseKey(null);
     setDraft(next);
+  }
+
+  function exerciseSummary(exercise: DraftExercise) {
+    if (exercise.kind === "cardio") return "Cardio";
+    const weight = exercise.sets.find((set) => set.weightLbs.trim() !== "")?.weightLbs;
+    const sets = `${exercise.sets.length} set${exercise.sets.length === 1 ? "" : "s"}`;
+    return weight ? `${sets} · ${weight} lbs` : sets;
   }
 
   function dayCountLabel(count: number) {
@@ -814,7 +882,12 @@ export function SplitsPanel({
 
   function weekdayPicker(day: DraftDay) {
     return (
-      <div className="weekday-row" role="group" aria-label={`${day.name || "Workout day"} weekdays`}>
+      <div
+        className="weekday-row"
+        role="group"
+        aria-label={`${day.name || "Workout day"} weekdays`}
+        onClick={(event) => event.stopPropagation()}
+      >
         {WEEKDAY_PILLS.map((pill) => {
           const on = day.weekdays.includes(pill.id);
           return (
@@ -824,7 +897,10 @@ export function SplitsPanel({
               className={`weekday-pill${on ? " on" : ""}`}
               aria-pressed={on}
               aria-label={pill.label}
-              onClick={() => assignDraftWeekday(day.key, pill.id)}
+              onClick={(event) => {
+                event.stopPropagation();
+                assignDraftWeekday(day.key, pill.id);
+              }}
             >
               {pill.short}
             </button>
@@ -854,7 +930,7 @@ export function SplitsPanel({
               className="chip"
               onClick={(event) => {
                 event.stopPropagation();
-                setDraft(draftFromSplit(active));
+                openBuilder(draftFromSplit(active));
               }}
             >
               Edit
@@ -920,7 +996,7 @@ export function SplitsPanel({
                 {template.label}
               </button>
             ))}
-            <button type="button" className="split-preset" onClick={() => openBuilder(draftFromInput(blankSplit()))}>
+            <button type="button" className="split-preset" onClick={() => openBuilder(draftFromInput(blankSplit()), true)}>
               Custom split
             </button>
           </div>
@@ -972,7 +1048,7 @@ export function SplitsPanel({
                   <button type="button" className="ghost" onClick={() => activate(split.id)}>
                     Set active
                   </button>
-                  <button type="button" className="chip" onClick={() => setDraft(draftFromSplit(split))}>
+                  <button type="button" className="chip" onClick={() => openBuilder(draftFromSplit(split))}>
                     Edit
                   </button>
                   <button type="button" className="danger" onClick={() => setPendingDelete(split)}>

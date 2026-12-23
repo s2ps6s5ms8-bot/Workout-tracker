@@ -880,6 +880,68 @@ textarea {
   }
 }
 
+.split-builder-day {
+  padding: 10px;
+  gap: 8px;
+}
+
+.split-builder-day-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.split-builder-day-toggle,
+.split-exercise-fold {
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0;
+  text-align: left;
+}
+
+.split-builder-day-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.split-builder-day-copy span,
+.split-exercise-fold span:not(.split-chevron) {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.split-builder-day-body {
+  padding-top: 4px;
+}
+
+.split-builder-exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.split-exercise-fold {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line-nested);
+  border-radius: 12px;
+  background: var(--bg-nested);
+}
+
+.split-exercise-fold strong {
+  flex: 1;
+  min-width: 0;
+}
+
 .weekday-row {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
