@@ -400,30 +400,8 @@ export function SplitsPanel({
                     Remove
                   </button>
                 </div>
-                <div className="segmented split-kind-toggle" role="group" aria-label="Exercise type">
-                  <button
-                    type="button"
-                    className="segment"
-                    aria-pressed={exercise.kind === "strength"}
-                    onClick={() =>
-                      updateDraftExercise(day.key, exercise.key, (entry) => ({ ...entry, kind: "strength" }))
-                    }
-                  >
-                    Strength
-                  </button>
-                  <button
-                    type="button"
-                    className="segment"
-                    aria-pressed={exercise.kind === "cardio"}
-                    onClick={() =>
-                      updateDraftExercise(day.key, exercise.key, (entry) => ({ ...entry, kind: "cardio" }))
-                    }
-                  >
-                    Cardio
-                  </button>
-                </div>
-                <div className="set-col-heads" aria-hidden="true">
-                  <span>Set</span>
+                <div className="set-col-heads">
+                  <span>Sets</span>
                   <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
                   <span>{exercise.kind === "strength" ? "Reps" : "Miles"}</span>
                   <span />
@@ -613,18 +591,32 @@ export function SplitsPanel({
                     </button>
                   </div>
                 ))}
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() =>
-                    updateDraftExercise(day.key, exercise.key, (entry) => ({
-                      ...entry,
-                      sets: [...entry.sets, emptySet(entry.sets[entry.sets.length - 1])],
-                    }))
-                  }
-                >
-                  + Add set
-                </button>
+                <div className="log-set-actions">
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() =>
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({
+                        ...entry,
+                        sets: [...entry.sets, emptySet(entry.sets[entry.sets.length - 1])],
+                      }))
+                    }
+                  >
+                    + Add set
+                  </button>
+                  <button
+                    type="button"
+                    className="text-btn kind-switch"
+                    onClick={() =>
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({
+                        ...entry,
+                        kind: entry.kind === "strength" ? "cardio" : "strength",
+                      }))
+                    }
+                  >
+                    {exercise.kind === "strength" ? "Cardio" : "Strength"}
+                  </button>
+                </div>
               </div>
                 ) : null}
               </div>

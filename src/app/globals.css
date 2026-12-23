@@ -994,17 +994,22 @@ textarea {
 .set-col-heads,
 .split-set-row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 28px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 28px;
   gap: 6px;
   align-items: center;
 }
 
 .set-col-heads {
-  padding: 0 6px;
+  min-height: 24px;
+  padding: 3px 6px;
+  border: 1px solid var(--line-nested);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
-  font-size: 0.68rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .set-col-heads span {
@@ -1013,7 +1018,7 @@ textarea {
 
 .set-col-heads.log,
 .log-set-row {
-  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 24px 32px;
+  grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 24px 32px;
 }
 
 .split-set-row {
@@ -1110,6 +1115,13 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.kind-switch {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+  margin-left: auto;
 }
 
 .weekday-row {

@@ -327,26 +327,8 @@ export function WorkoutForm({
                 </button>
               </div>
               {isCustom ? <p className="hint">Saved for next time.</p> : null}
-              <div className="segmented split-kind-toggle" role="group" aria-label="Exercise type">
-                <button
-                  type="button"
-                  className="segment"
-                  aria-pressed={exercise.kind === "strength"}
-                  onClick={() => updateExercise(exercise.key, { kind: "strength" })}
-                >
-                  Strength
-                </button>
-                <button
-                  type="button"
-                  className="segment"
-                  aria-pressed={exercise.kind === "cardio"}
-                  onClick={() => updateExercise(exercise.key, { kind: "cardio" })}
-                >
-                  Cardio
-                </button>
-              </div>
-              <div className="set-col-heads log" aria-hidden="true">
-                <span>Set</span>
+              <div className="set-col-heads log">
+                <span>Sets</span>
                 <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
                 <span>{exercise.kind === "strength" ? "Reps" : "Miles"}</span>
                 <span />
@@ -540,6 +522,17 @@ export function WorkoutForm({
                   }
                 >
                   + Add set
+                </button>
+                <button
+                  type="button"
+                  className="text-btn kind-switch"
+                  onClick={() =>
+                    updateExercise(exercise.key, {
+                      kind: exercise.kind === "strength" ? "cardio" : "strength",
+                    })
+                  }
+                >
+                  {exercise.kind === "strength" ? "Cardio" : "Strength"}
                 </button>
                 <button type="button" className="text-btn" onClick={() => finishExercise(exercise)}>
                   Done
