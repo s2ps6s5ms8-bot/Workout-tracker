@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ExerciseGrip, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -73,6 +74,15 @@ export function WorkoutForm({
   );
 
   const expandedExerciseKey = onOpenExercise ? openExerciseKey : localExerciseKey;
+  const exerciseReorder = useExerciseReorder(
+    draft.exercises.map((exercise) => exercise.key),
+    (keys) => {
+      setDraft((current) => ({
+        ...current,
+        exercises: reorderByKeys(current.exercises, keys),
+      }));
+    },
+  );
 
   function setExpandedExercise(key: string | null) {
     setLocalExerciseKey(key);
@@ -149,7 +159,7 @@ export function WorkoutForm({
   }
 
   return (
-    <div className="stack">
+    <div className="stack" data-reorder-group="workout">
       {compactSets ? (
         <label className="session-line">
           <span>
@@ -175,6 +185,11 @@ export function WorkoutForm({
         <div className="card stack">
           <div className="spread">
             <strong>{heading}</strong>
+            {saveStatus ? (
+              <span className={`split-save-status${saveStatus === "saved" ? " saved" : ""}`}>
+                {saveStatus === "saving" ? "Saving…" : "Saved ✓"}
+              </span>
+            ) : null}
             {lastWorkout && !draft.id && showTitleChoices ? (
               <button
                 className="ghost"
@@ -252,30 +267,48 @@ export function WorkoutForm({
 
         if (compactSets && !exerciseOpen) {
           return (
-            <button
-              type="button"
-              className="exercise-fold"
+            <div
+              className={`exercise-reorder-row${exerciseReorder.draggingKey === exercise.key ? " dragging" : ""}`}
               key={exercise.key}
-              aria-expanded={false}
-              onClick={() => setExpandedExercise(exercise.key)}
+              data-exercise-key={exercise.key}
             >
-              <strong>{exercise.name || "Exercise"}</strong>
-              <span className="exercise-fold-meta">
-                <span className={`set-count${allDone ? " done" : ""}`}>
-                  {doneCount}/{exercise.sets.length}
-                  {allDone ? " ✓" : ""}
+              <ExerciseGrip
+                dragging={exerciseReorder.draggingKey === exercise.key}
+                {...exerciseReorder.gripProps(exercise.key)}
+              />
+              <button
+                type="button"
+                className="exercise-fold"
+                aria-expanded={false}
+                onClick={() => setExpandedExercise(exercise.key)}
+              >
+                <strong>{exercise.name || "Exercise"}</strong>
+                <span className="exercise-fold-meta">
+                  <span className={`set-count${allDone ? " done" : ""}`}>
+                    {doneCount}/{exercise.sets.length}
+                    {allDone ? " ✓" : ""}
+                  </span>
+                  <span className="set-chevron" aria-hidden="true">
+                    ▾
+                  </span>
                 </span>
-                <span className="set-chevron" aria-hidden="true">
-                  ▾
-                </span>
-              </span>
-            </button>
+              </button>
+            </div>
           );
         }
 
         if (compactSets) {
           return (
-            <article className="exercise log-exercise-editor" key={exercise.key}>
+            <article
+              className={`exercise log-exercise-editor${exerciseReorder.draggingKey === exercise.key ? " dragging" : ""}`}
+              key={exercise.key}
+              data-exercise-key={exercise.key}
+            >
+              <div className="exercise-reorder-row">
+              <ExerciseGrip
+                dragging={exerciseReorder.draggingKey === exercise.key}
+                {...exerciseReorder.gripProps(exercise.key)}
+              />
               <button
                 type="button"
                 className="exercise-fold open"
@@ -293,6 +326,7 @@ export function WorkoutForm({
                   </span>
                 </span>
               </button>
+              </div>
               <div className="split-exercise-toolbar">
                 <input
                   className="exercise-name-input"
@@ -605,7 +639,18 @@ export function WorkoutForm({
         }
 
         return (
-          <article className="exercise" key={exercise.key}>
+          <article
+            className={`exercise${exerciseReorder.draggingKey === exercise.key ? " dragging" : ""}`}
+            key={exercise.key}
+            data-exercise-key={exercise.key}
+          >
+            <div className="exercise-reorder-row">
+              <ExerciseGrip
+                dragging={exerciseReorder.draggingKey === exercise.key}
+                {...exerciseReorder.gripProps(exercise.key)}
+              />
+              <strong>{exercise.name || "Exercise"}</strong>
+            </div>
             <div className="spread">
               <label className="field exercise-name-field">
                 Exercise

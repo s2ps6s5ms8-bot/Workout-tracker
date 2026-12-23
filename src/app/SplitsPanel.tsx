@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExerciseGrip, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import { findLibraryExercise, normalizeName } from "@/lib/library";
 import { SPLIT_TEMPLATES, blankSplit } from "@/lib/split-templates";
 import { WEEKDAY_PILLS, formatWeekdays, toggleWeekdayAssignment } from "@/lib/weekdays";
@@ -195,7 +196,12 @@ export function SplitsPanel({
   const [peekSplitId, setPeekSplitId] = useState<string | null>(null);
   const [openDayKey, setOpenDayKey] = useState<string | null>(null);
   const [openExerciseKey, setOpenExerciseKey] = useState<string | null>(null);
-  const weekdaySaveChain = useRef(Promise.resolve());
+  const [editSaveStatus, setEditSaveStatus] = useState<"saving" | "saved" | null>(null);
+  const splitSaveChain = useRef(Promise.resolve());
+  const splitSaveTimer = useRef<number | null>(null);
+  const skipSplitSave = useRef(false);
+  const immediateSplitSave = useRef(false);
+  const lastGoodDraft = useRef<DraftSplit | null>(null);
   const draftRef = useRef<DraftSplit | null>(null);
   draftRef.current = draft;
   const active = splits.find((split) => split.isActive) ?? null;
@@ -209,24 +215,155 @@ export function SplitsPanel({
     [library],
   );
 
+  const openDay = draft?.days.find((day) => day.key === openDayKey) ?? null;
+  const exerciseReorder = useExerciseReorder(
+    openDay?.exercises.map((exercise) => exercise.key) ?? [],
+    (keys) => {
+      const current = draftRef.current;
+      if (!current || !openDayKey) return;
+      immediateSplitSave.current = true;
+      const next = {
+        ...current,
+        days: current.days.map((day) =>
+          day.key === openDayKey ? { ...day, exercises: reorderByKeys(day.exercises, keys) } : day,
+        ),
+      };
+      draftRef.current = next;
+      setDraft(next);
+    },
+  );
+
+  useEffect(() => {
+    if (!draft?.id) return;
+    if (skipSplitSave.current) {
+      skipSplitSave.current = false;
+      lastGoodDraft.current = draft;
+      return;
+    }
+    if (immediateSplitSave.current) {
+      immediateSplitSave.current = false;
+      scheduleSplitSave(true);
+      return;
+    }
+    scheduleSplitSave(false);
+    // Save whenever the edit draft changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
+  useEffect(() => {
+    function flush() {
+      if (draftRef.current?.id) void flushSplitSave();
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") flush();
+    }
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+    // Flush uses the latest draft ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function savableDraft(current: DraftSplit): DraftSplit {
+    const fallback = lastGoodDraft.current;
+    return {
+      ...current,
+      name: current.name.trim() || fallback?.name || current.name,
+      days: current.days.map((day, dayIndex) => ({
+        ...day,
+        name: day.name.trim() || fallback?.days[dayIndex]?.name || day.name || `Day ${dayIndex + 1}`,
+        exercises: day.exercises.map((exercise, exerciseIndex) => ({
+          ...exercise,
+          name:
+            exercise.name.trim() ||
+            fallback?.days[dayIndex]?.exercises[exerciseIndex]?.name ||
+            exercise.name ||
+            `Exercise ${exerciseIndex + 1}`,
+        })),
+      })),
+    };
+  }
+
+  function queueSplitSave() {
+    const run = async () => {
+      const current = draftRef.current;
+      if (!current?.id) return;
+      const payload = savableDraft(current);
+      if (!payload.name.trim() || payload.days.some((day) => !day.name.trim() || day.exercises.some((exercise) => !exercise.name.trim()))) {
+        return;
+      }
+      setEditSaveStatus("saving");
+      try {
+        const response = await fetch(`/api/splits/${current.id}`, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(toInput(payload)),
+        });
+        if (!response.ok) throw new Error(await readError(response));
+        lastGoodDraft.current = payload;
+        await onChanged();
+        setEditSaveStatus("saved");
+      } catch (error) {
+        setEditSaveStatus(null);
+        onError(error instanceof Error ? error.message : "Could not save split.");
+      }
+    };
+    const next = splitSaveChain.current.then(run, run);
+    splitSaveChain.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  function scheduleSplitSave(immediate = false) {
+    if (!draftRef.current?.id) return;
+    if (splitSaveTimer.current) window.clearTimeout(splitSaveTimer.current);
+    if (immediate) {
+      void queueSplitSave();
+      return;
+    }
+    setEditSaveStatus("saving");
+    splitSaveTimer.current = window.setTimeout(() => {
+      void queueSplitSave();
+    }, 450);
+  }
+
+  async function flushSplitSave() {
+    if (splitSaveTimer.current) {
+      window.clearTimeout(splitSaveTimer.current);
+      splitSaveTimer.current = null;
+    }
+    await queueSplitSave();
+  }
+
   async function saveDraft() {
     if (!draft) return;
     setSaving(true);
     try {
-      const response = await fetch(draft.id ? `/api/splits/${draft.id}` : "/api/splits", {
-        method: draft.id ? "PUT" : "POST",
+      const response = await fetch("/api/splits", {
+        method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(toInput(draft)),
+        body: JSON.stringify(toInput(savableDraft(draft))),
       });
       if (!response.ok) throw new Error(await readError(response));
       await onChanged();
       setDraft(null);
-      onMessage(draft.id ? "Split updated. Logged workouts were not changed." : "Split saved and activated.");
+      onMessage("Split saved and activated.");
     } catch (error) {
       onError(error instanceof Error ? error.message : "Could not save split.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function finishEditing() {
+    if (draftRef.current?.id) await flushSplitSave();
+    setDraft(null);
+    setEditSaveStatus(null);
   }
 
   async function activate(id: string) {
@@ -258,9 +395,23 @@ export function SplitsPanel({
         <div className="card stack">
           <div className="spread">
             <strong>{draft.id ? "Edit split" : "New split"}</strong>
-            <button type="button" className="chip" onClick={() => setDraft(null)}>
-              Cancel
-            </button>
+            <div className="split-edit-actions">
+              {draft.id && editSaveStatus ? (
+                <span className={`split-save-status${editSaveStatus === "saved" ? " saved" : ""}`}>
+                  {editSaveStatus === "saving" ? "Saving…" : "Saved ✓"}
+                </span>
+              ) : null}
+              <button
+                type="button"
+                className="chip"
+                onClick={() => {
+                  if (draft.id) void finishEditing();
+                  else setDraft(null);
+                }}
+              >
+                {draft.id ? "Done" : "Cancel"}
+              </button>
+            </div>
           </div>
           <label className="field">
             Split name
@@ -308,12 +459,13 @@ export function SplitsPanel({
               <button
                 type="button"
                 className="danger"
-                onClick={() =>
+                onClick={() => {
+                  immediateSplitSave.current = true;
                   setDraft({
                     ...draft,
                     days: draft.days.length === 1 ? draft.days : draft.days.filter((item) => item.key !== day.key),
-                  })
-                }
+                  });
+                }}
               >
                 Remove day
               </button>
@@ -335,10 +487,17 @@ export function SplitsPanel({
                 }
               />
             </label>
+            <div className="exercise-reorder-list" data-reorder-group={day.key}>
             {day.exercises.map((exercise, exerciseIndex) => {
               const exerciseOpen = openExerciseKey === exercise.key;
               return (
-              <div className={`split-builder-exercise${exerciseOpen ? " open" : ""}`} key={exercise.key}>
+              <div
+                className={`split-builder-exercise${exerciseOpen ? " open" : ""}${exerciseReorder.draggingKey === exercise.key ? " dragging" : ""}`}
+                key={exercise.key}
+                data-exercise-key={exercise.key}
+              >
+                <div className="exercise-reorder-row">
+                <ExerciseGrip dragging={exerciseReorder.draggingKey === exercise.key} {...exerciseReorder.gripProps(exercise.key)} />
                 <button
                   type="button"
                   className="split-exercise-fold"
@@ -351,6 +510,7 @@ export function SplitsPanel({
                     {exerciseOpen ? "▴" : "▾"}
                   </span>
                 </button>
+                </div>
                 {exerciseOpen ? (
               <div className="exercise split-exercise-editor">
                 <div className="split-exercise-toolbar">
@@ -380,7 +540,8 @@ export function SplitsPanel({
                   <button
                     type="button"
                     className="text-btn split-remove-exercise"
-                    onClick={() =>
+                    onClick={() => {
+                      immediateSplitSave.current = true;
                       setDraft({
                         ...draft,
                         days: draft.days.map((item) =>
@@ -394,8 +555,8 @@ export function SplitsPanel({
                               }
                             : item,
                         ),
-                      })
-                    }
+                      });
+                    }}
                   >
                     Remove
                   </button>
@@ -577,15 +738,16 @@ export function SplitsPanel({
                       className="split-set-remove"
                       aria-label={`Remove set ${setIndex + 1}`}
                       disabled={exercise.sets.length === 1}
-                      onClick={() =>
+                      onClick={() => {
+                        immediateSplitSave.current = true;
                         updateDraftExercise(day.key, exercise.key, (entry) => ({
                           ...entry,
                           sets:
                             entry.sets.length === 1
                               ? entry.sets
                               : entry.sets.filter((row) => row.key !== set.key),
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       ✕
                     </button>
@@ -595,24 +757,26 @@ export function SplitsPanel({
                   <button
                     type="button"
                     className="text-btn"
-                    onClick={() =>
+                    onClick={() => {
+                      immediateSplitSave.current = true;
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,
                         sets: [...entry.sets, emptySet(entry.sets[entry.sets.length - 1])],
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     + Add set
                   </button>
                   <button
                     type="button"
                     className="text-btn kind-switch"
-                    onClick={() =>
+                    onClick={() => {
+                      immediateSplitSave.current = true;
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,
                         kind: entry.kind === "strength" ? "cardio" : "strength",
-                      }))
-                    }
+                      }));
+                    }}
                   >
                     {exercise.kind === "strength" ? "Cardio" : "Strength"}
                   </button>
@@ -622,11 +786,13 @@ export function SplitsPanel({
               </div>
               );
             })}
+            </div>
             <button
               type="button"
               className="ghost"
               onClick={() => {
                 const exercise = emptyExercise();
+                immediateSplitSave.current = true;
                 setDraft({
                   ...draft,
                   days: draft.days.map((item) =>
@@ -654,6 +820,7 @@ export function SplitsPanel({
               weekdays: [],
               exercises: [emptyExercise()],
             };
+            immediateSplitSave.current = true;
             setDraft({
               ...draft,
               days: [...draft.days, day],
@@ -664,9 +831,11 @@ export function SplitsPanel({
         >
           + Add day
         </button>
-        <button type="button" className="primary" disabled={saving} onClick={saveDraft}>
-          {saving ? "Saving…" : "Save split"}
-        </button>
+        {draft.id ? null : (
+          <button type="button" className="primary" disabled={saving} onClick={saveDraft}>
+            {saving ? "Saving…" : "Create split"}
+          </button>
+        )}
         {draft.id ? (
           <button
             type="button"
@@ -739,6 +908,9 @@ export function SplitsPanel({
     setNewSplitOpen(false);
     setOpenDayKey(expandFirstDay ? next.days[0]?.key ?? null : null);
     setOpenExerciseKey(null);
+    skipSplitSave.current = Boolean(next.id);
+    setEditSaveStatus(null);
+    lastGoodDraft.current = next;
     setDraft(next);
   }
 
@@ -753,22 +925,6 @@ export function SplitsPanel({
     return `${count} day${count === 1 ? "" : "s"}`;
   }
 
-  function queueWeekdaySave(splitId: string, days: { id: string; weekdays: number[] }[]) {
-    weekdaySaveChain.current = weekdaySaveChain.current
-      .then(async () => {
-        const response = await fetch(`/api/splits/${splitId}`, {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ days }),
-        });
-        if (!response.ok) throw new Error(await readError(response));
-        await onChanged();
-      })
-      .catch((error: unknown) => {
-        onError(error instanceof Error ? error.message : "Could not save weekdays.");
-      });
-  }
-
   function assignDraftWeekday(dayKey: string, weekday: number) {
     const current = draftRef.current;
     if (!current) return;
@@ -776,10 +932,8 @@ export function SplitsPanel({
     const days = toggleWeekdayAssignment(current.days, dayIndex, weekday);
     const next = { ...current, days };
     draftRef.current = next;
+    immediateSplitSave.current = true;
     setDraft(next);
-    if (!next.id) return;
-    const payload = next.days.flatMap((day) => (day.id ? [{ id: day.id, weekdays: day.weekdays }] : []));
-    if (payload.length > 0) queueWeekdaySave(next.id, payload);
   }
 
   function weekdayPicker(day: DraftDay) {

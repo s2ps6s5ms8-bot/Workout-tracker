@@ -295,10 +295,20 @@ export function WorkoutApp() {
   async function autosaveWorkout(options?: { keepalive?: boolean; flush?: boolean }) {
     const run = async () => {
       const current = draftRef.current;
-      if (logModeRef.current !== "split" || !expandedDayIdRef.current) return;
-      if (!sessionStarted(current)) return;
-      const body = workoutPayload(current, true);
+      const historyEdit = historySessionRef.current || Boolean(current.id);
+      if (!historyEdit && (logModeRef.current !== "split" || !expandedDayIdRef.current)) return;
+      if (!historyEdit && !sessionStarted(current)) return;
+      const body = workoutPayload(current, historyEdit ? false : true);
       if (!body.title || body.exercises.length === 0) return;
+      if (historyEdit && body.exercises.some((exercise) => !exercise.name.trim())) return;
+      if (
+        historyEdit &&
+        baselineRef.current !== "" &&
+        baselineRef.current !== "restored" &&
+        draftFingerprint(current) === baselineRef.current
+      ) {
+        return;
+      }
       if (!options?.keepalive) setSaveStatus("saving");
       try {
         let existingId = savedWorkoutIdRef.current ?? current.id ?? null;
@@ -328,6 +338,7 @@ export function WorkoutApp() {
           if (savedId) rememberSavedWorkoutId(savedId);
         }
         persistDraft(draftRef.current);
+        if (historyEdit) baselineRef.current = draftFingerprint(draftRef.current);
         if (!options?.keepalive) {
           setSaveStatus("saved");
           await refresh();
@@ -436,6 +447,7 @@ export function WorkoutApp() {
     if (loading) return;
     persistDraft();
     if (logMode === "split" && expandedDayId && sessionStarted(draft)) scheduleAutosave();
+    if ((historySession || draft.id) && draft.id) scheduleAutosave();
     // Draft helpers close over refs and the latest render state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, expandedDayId, expandedExerciseKey, logMode, loading]);
@@ -722,6 +734,7 @@ export function WorkoutApp() {
                 lastWorkout={lastWorkout}
                 saving={saving}
                 heading={draft.id ? "Edit workout" : "Log workout"}
+                saveStatus={draft.id ? saveStatus : null}
                 onSave={saveWorkout}
               />
             ) : activeSplit ? (
@@ -831,7 +844,9 @@ export function WorkoutApp() {
             formatDate={formatDate}
             formatSet={formatHistorySet}
             onEdit={(workout) => {
-              setDraft(draftFromWorkout(workout));
+              const next = draftFromWorkout(workout);
+              setDraft(next);
+              baselineRef.current = draftFingerprint(next);
               setHistorySession(true);
               setExpandedDayId(null);
               setTab("log");
