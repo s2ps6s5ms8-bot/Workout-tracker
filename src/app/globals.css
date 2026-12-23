@@ -650,16 +650,15 @@ textarea {
 
 .exercise-fold {
   width: 100%;
-  min-height: 52px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  min-height: 48px;
+  border: 1px solid var(--line-nested);
+  border-radius: 12px;
   background: var(--bg-nested);
-  border-color: var(--line-nested);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 0 12px;
   text-align: left;
 }
 
@@ -983,12 +982,33 @@ textarea {
   color: var(--accent-ink);
 }
 
+.set-col-heads,
 .split-set-row {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 28px;
   gap: 6px;
   align-items: center;
-  min-height: 40px;
+}
+
+.set-col-heads {
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.set-col-heads span {
+  text-align: center;
+}
+
+.set-col-heads.log,
+.log-set-row {
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) 24px 32px;
+}
+
+.split-set-row {
+  min-height: 42px;
   padding: 4px 6px;
   border: 1px solid var(--line-nested);
   border-radius: 12px;
@@ -1036,6 +1056,51 @@ textarea {
 
 .split-set-remove:disabled {
   opacity: 0.35;
+}
+
+.log-exercise-editor {
+  gap: 8px;
+  padding: 10px;
+}
+
+.log-exercise-editor .exercise-fold.open {
+  margin-bottom: 0;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+}
+
+.log-set-row {
+  min-height: 42px;
+}
+
+.log-set-row.done {
+  background: var(--success-soft);
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.log-set-check {
+  width: 32px;
+  min-height: 32px;
+  border: 1px solid var(--line-nested);
+  border-radius: 8px;
+  background: var(--bg-nested);
+  color: var(--meta);
+  font-size: 0.95rem;
+  font-weight: 800;
+  padding: 0;
+}
+
+.log-set-check.on {
+  background: var(--success);
+  border-color: var(--success);
+  color: #052e16;
+}
+
+.log-set-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .weekday-row {

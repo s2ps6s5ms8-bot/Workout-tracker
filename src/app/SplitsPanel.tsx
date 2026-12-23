@@ -422,6 +422,12 @@ export function SplitsPanel({
                     Cardio
                   </button>
                 </div>
+                <div className="set-col-heads" aria-hidden="true">
+                  <span>Set</span>
+                  <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
+                  <span>{exercise.kind === "strength" ? "Reps" : "Miles"}</span>
+                  <span />
+                </div>
                 {exercise.sets.map((set, setIndex) => (
                   <div className="split-set-row" key={set.key}>
                     <span className="split-set-num">{setIndex + 1}</span>

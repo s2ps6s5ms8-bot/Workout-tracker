@@ -19,17 +19,6 @@ import {
   type DraftWorkout,
 } from "./draft";
 
-function displayValue(value: string): string {
-  return value.trim() === "" ? "0" : value;
-}
-
-function setSummary(kind: DraftExercise["kind"], set: DraftSet, setIndex: number): string {
-  if (kind === "cardio") {
-    return `Set ${setIndex + 1} · ${displayValue(set.durationMin)} min · ${displayValue(set.distanceMiles)} mi`;
-  }
-  return `Set ${setIndex + 1} · ${displayValue(set.weightLbs)} lb × ${displayValue(set.reps)}`;
-}
-
 function formatSessionDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   if (!year || !month || !day) return iso;
@@ -75,7 +64,6 @@ export function WorkoutForm({
   onSetCompleted?: () => void;
   onSave: () => void;
 }) {
-  const [openSet, setOpenSet] = useState<{ exerciseKey: string; setKey: string } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [localExerciseKey, setLocalExerciseKey] = useState<string | null>(openExerciseKey);
 
@@ -84,15 +72,19 @@ export function WorkoutForm({
   function setExpandedExercise(key: string | null) {
     setLocalExerciseKey(key);
     onOpenExercise?.(key);
-    setOpenSet(null);
   }
 
-  function finishSet(exercise: DraftExercise, setKey: string) {
-    const alreadyDone = Boolean(exercise.sets.find((item) => item.key === setKey)?.completed);
-    updateSet(exercise.key, setKey, { completed: true });
-    if (!alreadyDone) onSetCompleted?.();
-    const next = exercise.sets.find((item) => item.key !== setKey && !item.completed);
-    setOpenSet(next ? { exerciseKey: exercise.key, setKey: next.key } : null);
+  function finishExercise(exercise: DraftExercise) {
+    const nextSet = exercise.sets.find((item) => !item.completed);
+    if (nextSet) {
+      updateSet(exercise.key, nextSet.key, { completed: true });
+      onSetCompleted?.();
+      const remaining = exercise.sets.some((item) => item.key !== nextSet.key && !item.completed);
+      if (remaining) return;
+    }
+    const index = draft.exercises.findIndex((item) => item.key === exercise.key);
+    const nextExercise = draft.exercises[index + 1];
+    if (nextExercise) setExpandedExercise(nextExercise.key);
   }
 
   function updateExercise(key: string, patch: Partial<DraftExercise>) {
@@ -276,9 +268,9 @@ export function WorkoutForm({
           );
         }
 
-        return (
-          <article className="exercise" key={exercise.key}>
-            {compactSets ? (
+        if (compactSets) {
+          return (
+            <article className="exercise log-exercise-editor" key={exercise.key}>
               <button
                 type="button"
                 className="exercise-fold open"
@@ -296,7 +288,326 @@ export function WorkoutForm({
                   </span>
                 </span>
               </button>
-            ) : null}
+              <div className="split-exercise-toolbar">
+                <input
+                  className="exercise-name-input"
+                  type="text"
+                  value={exercise.name}
+                  maxLength={80}
+                  placeholder="Exercise name"
+                  aria-label="Exercise name"
+                  onChange={(event) => {
+                    const name = event.target.value;
+                    const match = findLibraryExercise(name);
+                    updateExercise(exercise.key, {
+                      name,
+                      kind: match?.kind ?? exercise.kind,
+                    });
+                  }}
+                />
+                <button
+                  type="button"
+                  className="text-btn split-remove-exercise"
+                  onClick={() =>
+                    setDraft((current) => ({
+                      ...current,
+                      exercises:
+                        current.exercises.length === 1
+                          ? [emptyExercise()]
+                          : current.exercises.filter((item) => item.key !== exercise.key),
+                    }))
+                  }
+                >
+                  Remove
+                </button>
+              </div>
+              {isCustom ? <p className="hint">Saved for next time.</p> : null}
+              <div className="segmented split-kind-toggle" role="group" aria-label="Exercise type">
+                <button
+                  type="button"
+                  className="segment"
+                  aria-pressed={exercise.kind === "strength"}
+                  onClick={() => updateExercise(exercise.key, { kind: "strength" })}
+                >
+                  Strength
+                </button>
+                <button
+                  type="button"
+                  className="segment"
+                  aria-pressed={exercise.kind === "cardio"}
+                  onClick={() => updateExercise(exercise.key, { kind: "cardio" })}
+                >
+                  Cardio
+                </button>
+              </div>
+              <div className="set-col-heads log" aria-hidden="true">
+                <span>Set</span>
+                <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
+                <span>{exercise.kind === "strength" ? "Reps" : "Miles"}</span>
+                <span />
+                <span />
+              </div>
+              {exercise.sets.map((set, setIndex) => (
+                <div className={`split-set-row log-set-row${set.completed ? " done" : ""}`} key={set.key}>
+                  <span className="split-set-num">{setIndex + 1}</span>
+                  {exercise.kind === "strength" ? (
+                    <>
+                      <div className="split-mini-stepper">
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Subtract 5 pounds"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, { weightLbs: bump(set.weightLbs, -5) })
+                          }
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step={0.5}
+                          value={set.weightLbs}
+                          aria-label="Weight in pounds"
+                          onChange={(event) =>
+                            updateSet(exercise.key, set.key, { weightLbs: event.target.value })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Add 5 pounds"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, { weightLbs: bump(set.weightLbs, 5) })
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div className="split-mini-stepper">
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Subtract 1 rep"
+                          onClick={() => updateSet(exercise.key, set.key, { reps: bump(set.reps, -1) })}
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          step={1}
+                          value={set.reps}
+                          aria-label="Reps"
+                          onChange={(event) =>
+                            updateSet(exercise.key, set.key, { reps: event.target.value })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Add 1 rep"
+                          onClick={() => updateSet(exercise.key, set.key, { reps: bump(set.reps, 1) })}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="split-mini-stepper">
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Subtract 1 minute"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, {
+                              durationMin: bump(set.durationMin, -1),
+                            })
+                          }
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step={0.5}
+                          value={set.durationMin}
+                          aria-label="Minutes"
+                          onChange={(event) =>
+                            updateSet(exercise.key, set.key, { durationMin: event.target.value })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Add 1 minute"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, {
+                              durationMin: bump(set.durationMin, 1),
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                      <div className="split-mini-stepper">
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Subtract 0.1 miles"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, {
+                              distanceMiles: bump(set.distanceMiles, -0.1),
+                            })
+                          }
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step={0.1}
+                          value={set.distanceMiles}
+                          aria-label="Miles"
+                          onChange={(event) =>
+                            updateSet(exercise.key, set.key, { distanceMiles: event.target.value })
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="step-btn"
+                          aria-label="Add 0.1 miles"
+                          onClick={() =>
+                            updateSet(exercise.key, set.key, {
+                              distanceMiles: bump(set.distanceMiles, 0.1),
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="split-set-remove"
+                    aria-label={`Remove set ${setIndex + 1}`}
+                    disabled={exercise.sets.length === 1}
+                    onClick={() =>
+                      updateExercise(exercise.key, {
+                        sets:
+                          exercise.sets.length === 1
+                            ? exercise.sets
+                            : exercise.sets.filter((item) => item.key !== set.key),
+                      })
+                    }
+                  >
+                    ✕
+                  </button>
+                  <button
+                    type="button"
+                    className={`log-set-check${set.completed ? " on" : ""}`}
+                    aria-pressed={Boolean(set.completed)}
+                    aria-label={set.completed ? `Uncheck set ${setIndex + 1}` : `Check set ${setIndex + 1}`}
+                    onClick={() => {
+                      const next = !set.completed;
+                      updateSet(exercise.key, set.key, { completed: next });
+                      if (next) onSetCompleted?.();
+                    }}
+                  >
+                    ✓
+                  </button>
+                </div>
+              ))}
+              <div className="log-set-actions">
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() =>
+                    updateExercise(exercise.key, {
+                      sets: [...exercise.sets, emptySet(exercise.sets[exercise.sets.length - 1])],
+                    })
+                  }
+                >
+                  + Add set
+                </button>
+                <button type="button" className="text-btn" onClick={() => finishExercise(exercise)}>
+                  Done
+                </button>
+              </div>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() =>
+                  updateExercise(exercise.key, {
+                    libraryOpen: !exercise.libraryOpen,
+                    libraryQuery: "",
+                  })
+                }
+              >
+                {exercise.libraryOpen ? "Hide library" : "Library"}
+              </button>
+              {exercise.libraryOpen ? (
+                <div className="library">
+                  <input
+                    type="text"
+                    value={exercise.libraryQuery}
+                    placeholder="Search exercises"
+                    onChange={(event) =>
+                      updateExercise(exercise.key, { libraryQuery: event.target.value })
+                    }
+                  />
+                  {saved.length > 0 ? (
+                    <div className="library-group">
+                      <strong>Your exercises</strong>
+                      <div className="library-list">
+                        {saved.map((item) => (
+                          <button
+                            key={`saved-${item.name}`}
+                            type="button"
+                            className="library-item"
+                            onClick={() => applyExerciseChoice(exercise.key, item.name, item.kind)}
+                          >
+                            {item.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                  {EXERCISE_GROUPS.map((group) => {
+                    const items = builtIn.filter((item) => item.group === group);
+                    if (items.length === 0) return null;
+                    return (
+                      <div className="library-group" key={group}>
+                        <strong>{group}</strong>
+                        <div className="library-list">
+                          {items.map((item) => (
+                            <button
+                              key={item.name}
+                              type="button"
+                              className="library-item"
+                              onClick={() => applyExerciseChoice(exercise.key, item.name, item.kind)}
+                            >
+                              {item.name}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </article>
+          );
+        }
+
+        return (
+          <article className="exercise" key={exercise.key}>
             <div className="spread">
               <label className="field exercise-name-field">
                 Exercise
@@ -333,78 +644,25 @@ export function WorkoutForm({
               </button>
             </div>
             {isCustom ? <p className="hint">Saved for next time.</p> : null}
-            {exercise.sets.map((set, setIndex) => {
-              const expanded =
-                !compactSets ||
-                (openSet?.exerciseKey === exercise.key && openSet.setKey === set.key);
-              if (compactSets && !expanded) {
-                return (
-                  <div
-                    className={`set-line${set.completed ? " done" : ""}`}
-                    key={set.key}
-                  >
-                    <button
-                      type="button"
-                      className="set-line-main"
-                      aria-expanded={false}
-                      onClick={() => setOpenSet({ exerciseKey: exercise.key, setKey: set.key })}
-                    >
-                      <span>{setSummary(exercise.kind, set, setIndex)}</span>
-                      <span className="set-chevron" aria-hidden="true">
-                        ▾
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`set-check${set.completed ? " on" : ""}`}
-                      aria-pressed={Boolean(set.completed)}
-                      aria-label={set.completed ? `Uncheck set ${setIndex + 1}` : `Check set ${setIndex + 1}`}
-                      onClick={() => {
-                        const next = !set.completed;
-                        updateSet(exercise.key, set.key, { completed: next });
-                        if (next) onSetCompleted?.();
-                      }}
-                    >
-                      ✓
-                    </button>
-                  </div>
-                );
-              }
-              return (
-              <div className={`set-card${compactSets ? " compact-open" : ""}`} key={set.key}>
+            {exercise.sets.map((set, setIndex) => (
+              <div className="set-card" key={set.key}>
                 <div className="spread">
-                  {compactSets ? (
-                    <button
-                      type="button"
-                      className="set-line-main"
-                      aria-expanded={true}
-                      onClick={() => setOpenSet(null)}
-                    >
-                      <span>{setSummary(exercise.kind, set, setIndex)}</span>
-                      <span className="set-chevron open" aria-hidden="true">
-                        ▾
-                      </span>
-                    </button>
-                  ) : (
-                    <>
-                      <strong className="set-label">Set {setIndex + 1}.</strong>
-                      <button
-                        type="button"
-                        className="chip"
-                        onClick={() =>
-                          updateExercise(exercise.key, {
-                            sets: [
-                              ...exercise.sets.slice(0, setIndex + 1),
-                              emptySet(set),
-                              ...exercise.sets.slice(setIndex + 1),
-                            ],
-                          })
-                        }
-                      >
-                        Copy
-                      </button>
-                    </>
-                  )}
+                  <strong className="set-label">Set {setIndex + 1}.</strong>
+                  <button
+                    type="button"
+                    className="chip"
+                    onClick={() =>
+                      updateExercise(exercise.key, {
+                        sets: [
+                          ...exercise.sets.slice(0, setIndex + 1),
+                          emptySet(set),
+                          ...exercise.sets.slice(setIndex + 1),
+                        ],
+                      })
+                    }
+                  >
+                    Copy
+                  </button>
                 </div>
                 {exercise.kind === "strength" ? (
                   <div className="set-metrics">
@@ -571,47 +829,21 @@ export function WorkoutForm({
                     </div>
                   </div>
                 )}
-                {compactSets ? (
-                  <div className="set-open-actions">
-                    <button
-                      type="button"
-                      className="primary"
-                      onClick={() => finishSet(exercise, set.key)}
-                    >
-                      Done
-                    </button>
-                    {exercise.sets.length > 1 ? (
-                      <button
-                        type="button"
-                        className="text-btn"
-                        onClick={() => {
-                          updateExercise(exercise.key, {
-                            sets: exercise.sets.filter((item) => item.key !== set.key),
-                          });
-                          setOpenSet(null);
-                        }}
-                      >
-                        Delete set
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
               </div>
-              );
-            })}
+            ))}
             <div className="actions">
               <button
                 type="button"
-                className={compactSets ? "text-btn" : "ghost"}
+                className="ghost"
                 onClick={() =>
                   updateExercise(exercise.key, {
                     sets: [...exercise.sets, emptySet(exercise.sets[exercise.sets.length - 1])],
                   })
                 }
               >
-                {compactSets ? "+ Add set" : "Add set"}
+                Add set
               </button>
-              {!compactSets && exercise.sets.length > 1 ? (
+              {exercise.sets.length > 1 ? (
                 <button
                   type="button"
                   className="chip"
