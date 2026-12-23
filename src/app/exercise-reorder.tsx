@@ -1,6 +1,43 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+
+const REORDER_HINT_KEY = "trainz.reorderHintDismissed";
+const REORDER_HINT_EVENT = "trainz-reorder-hint";
+let reorderHintDismissedInMemory = false;
+
+function reorderHintDismissed(): boolean {
+  if (reorderHintDismissedInMemory) return true;
+  try {
+    return window.localStorage.getItem(REORDER_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function dismissReorderHint() {
+  reorderHintDismissedInMemory = true;
+  try {
+    window.localStorage.setItem(REORDER_HINT_KEY, "1");
+  } catch {
+    // Keep the hint hidden for this session even if storage is unavailable.
+  }
+  window.dispatchEvent(new Event(REORDER_HINT_EVENT));
+}
+
+export function ReorderHint({ exerciseCount }: { exerciseCount: number }) {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setVisible(!reorderHintDismissed());
+    sync();
+    window.addEventListener(REORDER_HINT_EVENT, sync);
+    return () => window.removeEventListener(REORDER_HINT_EVENT, sync);
+  }, []);
+
+  if (exerciseCount < 2 || !visible) return null;
+  return <p className="reorder-hint">Drag ⋮⋮ to reorder</p>;
+}
 
 export function reorderByKeys<T extends { key: string }>(items: T[], keys: string[]): T[] {
   const byKey = new Map(items.map((item) => [item.key, item]));
@@ -16,10 +53,13 @@ export function useExerciseReorder(keys: string[], onReorder: (nextKeys: string[
   const keysRef = useRef(keys);
   const onReorderRef = useRef(onReorder);
   const dragRef = useRef<{ key: string; pointerId: number } | null>(null);
+  const reorderedRef = useRef(false);
   keysRef.current = keys;
   onReorderRef.current = onReorder;
 
   function finishDrag() {
+    if (reorderedRef.current) dismissReorderHint();
+    reorderedRef.current = false;
     dragRef.current = null;
     setDraggingKey(null);
   }
@@ -58,6 +98,7 @@ export function useExerciseReorder(keys: string[], onReorder: (nextKeys: string[
     const next = [...list];
     const [moved] = next.splice(from, 1);
     next.splice(target, 0, moved);
+    reorderedRef.current = true;
     onReorderRef.current(next);
   }
 

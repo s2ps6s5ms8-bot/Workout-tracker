@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ExerciseGrip, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
+import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -247,6 +247,7 @@ export function WorkoutForm({
         </div>
       )}
 
+      <ReorderHint exerciseCount={draft.exercises.length} />
       {draft.exercises.map((exercise) => {
         const query = exercise.libraryQuery.trim().toLowerCase();
         const saved = (library?.savedExercises ?? []).filter(
@@ -566,9 +567,9 @@ export function WorkoutForm({
                     })
                   }
                 >
-                  {exercise.kind === "strength" ? "Cardio" : "Strength"}
+                  {exercise.kind === "strength" ? "Cardio" : "Weights"}
                 </button>
-                <button type="button" className="text-btn" onClick={() => finishExercise(exercise)}>
+                <button type="button" className="text-btn log-set-done" onClick={() => finishExercise(exercise)}>
                   Done
                 </button>
               </div>

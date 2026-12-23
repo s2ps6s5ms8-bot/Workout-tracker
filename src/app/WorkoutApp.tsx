@@ -839,15 +839,15 @@ export function WorkoutApp() {
                         <>
                           <button
                             type="button"
-                            className="text-btn other-workouts-toggle"
+                            className="other-workouts-pill"
                             aria-expanded={showOtherWorkouts}
                             onClick={() => setShowOtherWorkouts((open) => !open)}
                           >
                             {showOtherWorkouts
-                              ? "Hide other workouts"
+                              ? "Hide other days ▴"
                               : scheduledDays.length === 0
-                                ? "Log another workout"
-                                : "Show other workouts"}
+                                ? "Log another workout ▾"
+                                : "Other split days ▾"}
                           </button>
                           {showOtherWorkouts ? <div className="day-grid">{otherDays.map(renderDay)}</div> : null}
                         </>

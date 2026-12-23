@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExerciseGrip, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
+import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import { findLibraryExercise, normalizeName } from "@/lib/library";
 import { SPLIT_TEMPLATES, blankSplit } from "@/lib/split-templates";
 import { WEEKDAY_PILLS, formatWeekdays, toggleWeekdayAssignment } from "@/lib/weekdays";
@@ -488,6 +488,7 @@ export function SplitsPanel({
               />
             </label>
             <div className="exercise-reorder-list" data-reorder-group={day.key}>
+            <ReorderHint exerciseCount={day.exercises.length} />
             {day.exercises.map((exercise, exerciseIndex) => {
               const exerciseOpen = openExerciseKey === exercise.key;
               return (
@@ -778,7 +779,7 @@ export function SplitsPanel({
                       }));
                     }}
                   >
-                    {exercise.kind === "strength" ? "Cardio" : "Strength"}
+                    {exercise.kind === "strength" ? "Cardio" : "Weights"}
                   </button>
                 </div>
               </div>
