@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { addDays, mondayOfWeek, todayLocalIso } from "@/lib/dates";
+import { addDays, dateForWeekday, mondayOfWeek, todayLocalIso } from "@/lib/dates";
 import { WEEKDAY_PILLS, isoWeekday, weekdayLabel } from "@/lib/weekdays";
 import { namesMatch } from "@/lib/library";
 import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
@@ -821,8 +821,11 @@ export function WorkoutApp() {
                     workouts={workouts}
                     peekWeekday={peekWeekday}
                     onPeek={(weekday) => {
+                      const nextDate = weekday == null ? todayLocalIso() : dateForWeekday(todayLocalIso(), weekday);
                       setPeekWeekday(weekday);
                       setShowOtherWorkouts(false);
+                      setLogDate(nextDate);
+                      logDateRef.current = nextDate;
                       if (expandedDayId) {
                         setExpandedDayId(null);
                         setExpandedExerciseKey(null);
