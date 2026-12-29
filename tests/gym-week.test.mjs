@@ -25,6 +25,7 @@ register(
 
 const { classifyMuscle, muscleGroupFor, musclesForDayName, inferredMuscleForDay, needsMuscleChoice } = await import("../src/lib/muscles.ts");
 const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts");
+const { dateForWeekday } = await import("../src/lib/dates.ts");
 
 test("side delt flies classify as Shoulders, not Cardio", () => {
   assert.equal(classifyMuscle("side delt flies", "strength"), "Shoulders");
@@ -187,4 +188,63 @@ test("checks from one split day do not mark another day done", () => {
   assert.equal(otherDay.title, "Push B");
   assert.equal(Boolean(otherDay.exercises[0].sets[0].completed), false);
   assert.equal(otherDay.exercises[0].sets[0].weightLbs, "155");
+});
+
+test("Friday's view of the same leg day does not inherit today's checks", () => {
+  assert.equal(dateForWeekday("2026-12-29", 5), "2027-01-01");
+  const split = {
+    id: "split",
+    name: "Split",
+    isActive: true,
+    createdAt: "",
+    updatedAt: "",
+    days: [
+      {
+        id: "leg",
+        name: "Leg",
+        weekdays: [2, 5],
+        exercises: [
+          {
+            id: "ex",
+            name: "Squat",
+            kind: "strength",
+            sets: [
+              { id: "a", reps: 5, weightLbs: 185, durationSeconds: null, distanceMiles: null },
+              { id: "b", reps: 5, weightLbs: 185, durationSeconds: null, distanceMiles: null },
+              { id: "c", reps: 5, weightLbs: 185, durationSeconds: null, distanceMiles: null },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const todayWorkout = {
+    id: "w",
+    title: "Leg",
+    workoutDate: "2026-12-29",
+    notes: "",
+    createdAt: "",
+    updatedAt: "",
+    exercises: [
+      {
+        id: "e",
+        name: "Squat",
+        kind: "strength",
+        sets: [{ id: "s", reps: 5, weightLbs: 225, durationSeconds: null, distanceMiles: null }],
+      },
+    ],
+  };
+  const friday = hydrateSplitDay({
+    split,
+    dayId: "leg",
+    recent: [],
+    useLast: true,
+    local: null,
+    server: todayWorkout,
+    workouts: [todayWorkout],
+    sessionDate: dateForWeekday("2026-12-29", 5),
+  });
+  assert.equal(friday.exercises[0].sets.filter((set) => set.completed).length, 0);
+  assert.equal(friday.exercises[0].sets[0].weightLbs, "225");
+  assert.equal(friday.exercises[0].sets[0].reps, "5");
 });

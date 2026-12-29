@@ -25,6 +25,10 @@ export function mondayOfWeek(isoDate: string): string {
   return addDays(isoDate, -offset);
 }
 
+export function dateForWeekday(today: string, weekday: number): string {
+  return addDays(mondayOfWeek(today), weekday - 1);
+}
+
 export function todayLocalIso(): string {
   const now = new Date();
   const year = now.getFullYear();
