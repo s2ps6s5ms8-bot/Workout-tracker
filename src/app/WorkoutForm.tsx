@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
+import { MusclePick } from "./MusclePick";
+import { classifyMuscle, needsMuscleChoice } from "@/lib/muscles";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -19,6 +21,12 @@ import {
   type DraftSet,
   type DraftWorkout,
 } from "./draft";
+
+function cleanNumeric(value: string): string {
+  const cleaned = value.replace(/[^0-9.]/g, "");
+  const [whole, ...rest] = cleaned.split(".");
+  return rest.length > 0 ? `${whole}.${rest.join("")}` : whole;
+}
 
 function formatSessionDate(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
@@ -336,12 +344,18 @@ export function WorkoutForm({
                   maxLength={80}
                   placeholder="Exercise name"
                   aria-label="Exercise name"
-                  onChange={(event) => {
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
+                    onChange={(event) => {
                     const name = event.target.value;
                     const match = findLibraryExercise(name);
+                    const group = classifyMuscle(name, match?.kind ?? exercise.kind);
                     updateExercise(exercise.key, {
                       name,
-                      kind: match?.kind ?? exercise.kind,
+                      kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : exercise.kind),
+                      muscleGroup: group,
                     });
                   }}
                 />
@@ -362,6 +376,17 @@ export function WorkoutForm({
                 </button>
               </div>
               {isCustom ? <p className="hint">Saved for next time.</p> : null}
+              {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+                <MusclePick
+                  value={exercise.muscleGroup}
+                  onPick={(group) =>
+                    updateExercise(exercise.key, {
+                      muscleGroup: group,
+                      kind: group === "Other / Cardio" ? "cardio" : "strength",
+                    })
+                  }
+                />
+              ) : null}
               <div className="set-col-heads log">
                 <span>Sets</span>
                 <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
@@ -386,14 +411,16 @@ export function WorkoutForm({
                           −
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.5}
                           value={set.weightLbs}
                           aria-label="Weight in pounds"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { weightLbs: event.target.value })
+                            updateSet(exercise.key, set.key, { weightLbs: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -417,14 +444,16 @@ export function WorkoutForm({
                           −
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="numeric"
                           min={0}
                           step={1}
                           value={set.reps}
                           aria-label="Reps"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { reps: event.target.value })
+                            updateSet(exercise.key, set.key, { reps: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -453,14 +482,16 @@ export function WorkoutForm({
                           −
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.5}
                           value={set.durationMin}
                           aria-label="Minutes"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { durationMin: event.target.value })
+                            updateSet(exercise.key, set.key, { durationMin: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -490,14 +521,16 @@ export function WorkoutForm({
                           −
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.1}
                           value={set.distanceMiles}
                           aria-label="Miles"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { distanceMiles: event.target.value })
+                            updateSet(exercise.key, set.key, { distanceMiles: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -661,12 +694,18 @@ export function WorkoutForm({
                   value={exercise.name}
                   maxLength={80}
                   placeholder="Exercise name"
-                  onChange={(event) => {
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
+                    onChange={(event) => {
                     const name = event.target.value;
                     const match = findLibraryExercise(name);
+                    const group = classifyMuscle(name, match?.kind ?? exercise.kind);
                     updateExercise(exercise.key, {
                       name,
-                      kind: match?.kind ?? exercise.kind,
+                      kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : exercise.kind),
+                      muscleGroup: group,
                     });
                   }}
                 />
@@ -688,6 +727,17 @@ export function WorkoutForm({
               </button>
             </div>
             {isCustom ? <p className="hint">Saved for next time.</p> : null}
+            {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+              <MusclePick
+                value={exercise.muscleGroup}
+                onPick={(group) =>
+                  updateExercise(exercise.key, {
+                    muscleGroup: group,
+                    kind: group === "Other / Cardio" ? "cardio" : "strength",
+                  })
+                }
+              />
+            ) : null}
             {exercise.sets.map((set, setIndex) => (
               <div className="set-card" key={set.key}>
                 <div className="spread">
@@ -726,14 +776,16 @@ export function WorkoutForm({
                           −5
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.5}
                           value={set.weightLbs}
                           aria-label="Weight in pounds"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { weightLbs: event.target.value })
+                            updateSet(exercise.key, set.key, { weightLbs: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -764,14 +816,16 @@ export function WorkoutForm({
                           −1
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="numeric"
                           min={0}
                           step={1}
                           value={set.reps}
                           aria-label="Reps"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { reps: event.target.value })
+                            updateSet(exercise.key, set.key, { reps: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -805,14 +859,16 @@ export function WorkoutForm({
                           −1
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.5}
                           value={set.durationMin}
                           aria-label="Minutes"
                           onChange={(event) =>
-                            updateSet(exercise.key, set.key, { durationMin: event.target.value })
+                            updateSet(exercise.key, set.key, { durationMin: cleanNumeric(event.target.value) })
                           }
                         />
                         <button
@@ -845,7 +901,9 @@ export function WorkoutForm({
                           −0.1
                         </button>
                         <input
-                          type="number"
+                          type="text"
+                          autoComplete="off"
+                          onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                           inputMode="decimal"
                           min={0}
                           step={0.1}
@@ -853,7 +911,7 @@ export function WorkoutForm({
                           aria-label="Miles"
                           onChange={(event) =>
                             updateSet(exercise.key, set.key, {
-                              distanceMiles: event.target.value,
+                              distanceMiles: cleanNumeric(event.target.value),
                             })
                           }
                         />

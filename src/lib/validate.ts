@@ -61,7 +61,11 @@ function parseExercise(raw: unknown): ExerciseInput | null {
     if (!parsed) return null;
     sets.push(parsed);
   }
-  return { name, kind: kind as ExerciseKind, sets };
+  const muscleGroup =
+    typeof row.muscleGroup === "string" && row.muscleGroup.trim() !== ""
+      ? row.muscleGroup.trim()
+      : null;
+  return { name, kind: kind as ExerciseKind, muscleGroup, sets };
 }
 
 export function parseWorkoutInput(raw: unknown): WorkoutInput | { error: string } {

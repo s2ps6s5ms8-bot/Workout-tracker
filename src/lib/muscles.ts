@@ -10,7 +10,9 @@ export const MUSCLE_GROUPS = [
   "Core",
 ] as const;
 
-export type MuscleGroup = (typeof MUSCLE_GROUPS)[number] | "Other / Cardio";
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number] | "Other / Cardio" | "Other";
+
+export const PICKABLE_MUSCLE_GROUPS = [...MUSCLE_GROUPS, "Other / Cardio"] as const;
 
 const LIBRARY_MUSCLES: Record<string, MuscleGroup> = {
   "bench press": "Chest",
@@ -73,6 +75,69 @@ const LIBRARY_MUSCLES: Record<string, MuscleGroup> = {
   swimming: "Other / Cardio",
 };
 
+const ALIASES: Record<string, MuscleGroup> = {
+  "side delt fly": "Shoulders",
+  "side delt flies": "Shoulders",
+  "side delt flye": "Shoulders",
+  "side delt flyes": "Shoulders",
+  "side raise": "Shoulders",
+  "side raises": "Shoulders",
+  "lat raise": "Shoulders",
+  "lat raises": "Shoulders",
+  "lateral raises": "Shoulders",
+  "db lateral raise": "Shoulders",
+  "dumbbell lateral raise": "Shoulders",
+  "cable lateral raise": "Shoulders",
+  "side lateral": "Shoulders",
+  "side laterals": "Shoulders",
+  "rear delt flies": "Shoulders",
+  "rear delt flye": "Shoulders",
+  "rear delt flyes": "Shoulders",
+  "reverse fly": "Shoulders",
+  "reverse flies": "Shoulders",
+  "pec deck": "Chest",
+  "pec fly": "Chest",
+  "pec flies": "Chest",
+  "chest flies": "Chest",
+  "machine chest press": "Chest",
+  "incline press": "Chest",
+  "decline press": "Chest",
+  "lat pulldown": "Back",
+  "pull down": "Back",
+  "pulldown": "Back",
+  "chin up": "Back",
+  "chin ups": "Back",
+  "pull up": "Back",
+  "pull ups": "Back",
+  "seated row": "Back",
+  "cable row": "Back",
+  "t bar row": "Back",
+  "rdl": "Legs",
+  "romanian deadlifts": "Legs",
+  "leg press": "Legs",
+  "hack squat": "Legs",
+  "goblet squat": "Legs",
+  "split squat": "Legs",
+  "walking lunge": "Legs",
+  "hip adductors": "Legs",
+  "adductor": "Legs",
+  "adductors": "Legs",
+  "preacher curl": "Biceps",
+  "ez bar curl": "Biceps",
+  "cable curl": "Biceps",
+  "skullcrushers": "Triceps",
+  "skull crushers": "Triceps",
+  "tricep extension": "Triceps",
+  "triceps extension": "Triceps",
+  "rope pushdown": "Triceps",
+  "ohp": "Shoulders",
+  "shoulder press": "Shoulders",
+  "arnold press": "Shoulders",
+  "sit up": "Core",
+  "sit ups": "Core",
+  "ab crunch": "Core",
+};
+
 const KEYWORD_RULES: { group: MuscleGroup; pattern: RegExp }[] = [
   {
     group: "Core",
@@ -88,7 +153,7 @@ const KEYWORD_RULES: { group: MuscleGroup; pattern: RegExp }[] = [
   {
     group: "Shoulders",
     pattern:
-      /\b(upright rows?|face pulls?|lateral raises?|front raises?|overhead press|shoulder press|arnold|ohp|delts?|shoulders?)\b/,
+      /\b(upright rows?|face pulls?|lateral raises?|lat raises?|side raises?|front raises?|overhead press|shoulder press|arnold|ohp|delts?|shoulders?|side delts?|rear delts?)\b/,
   },
   {
     group: "Back",
@@ -102,24 +167,90 @@ const KEYWORD_RULES: { group: MuscleGroup; pattern: RegExp }[] = [
   },
   {
     group: "Chest",
-    pattern: /\b(incline press|decline press|chest press|bench|flye?s?|pecs?|chest|push ups?)\b/,
+    pattern: /\b(incline press|decline press|chest press|bench|pecs?|chest|push ups?|pec deck)\b/,
   },
   {
     group: "Biceps",
     pattern:
       /\b(biceps?|preacher|hammer curls?|ez bar curls?|concentration curls?|spider curls?|bayesian|curls?)\b/,
   },
-  { group: "Other / Cardio", pattern: /\b(run|walk|bike|cardio|elliptical|swim|treadmill|rowing)\b/ },
 ];
 
+const CARDIO_PATTERN =
+  /\b(run|running|walk|walking|bike|biking|cardio|elliptical|swim|swimming|treadmill|rowing|rower|stair|stairs|jump rope)\b/;
+
+const FLY_PATTERN = /\b(flye?s?|flies)\b/;
+
 function keywordKey(name: string): string {
-  return normalizeName(name).toLowerCase().replace(/[-_/]/g, " ");
+  return normalizeName(name)
+    .toLowerCase()
+    .replace(/[-_/]/g, " ")
+    .replace(/[^a-z0-9 ]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-export function muscleGroupFor(name: string, kind?: string): MuscleGroup {
-  if (kind === "cardio") return "Other / Cardio";
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 0; i < a.length; i += 1) {
+    let last = i;
+    prev[0] = i + 1;
+    for (let j = 0; j < b.length; j += 1) {
+      const next = a[i] === b[j] ? last : Math.min(last, prev[j], prev[j + 1]) + 1;
+      last = prev[j + 1];
+      prev[j + 1] = next;
+    }
+  }
+  return prev[b.length];
+}
+
+function fuzzyGroup(loose: string): MuscleGroup | null {
+  if (loose.length < 4) return null;
+  const limit = loose.length <= 6 ? 1 : 2;
+  let best: { group: MuscleGroup; distance: number } | null = null;
+  const candidates = [
+    ...Object.entries(LIBRARY_MUSCLES),
+    ...Object.entries(ALIASES),
+  ];
+  for (const [candidate, group] of candidates) {
+    if (candidate[0] !== loose[0]) continue;
+    const distance = levenshtein(loose, candidate);
+    if (distance === 0 || distance > limit) continue;
+    if (!best || distance < best.distance) best = { group, distance };
+  }
+  return best?.group ?? null;
+}
+
+function flyGroup(loose: string): MuscleGroup | null {
+  if (!FLY_PATTERN.test(loose)) return null;
+  if (/\b(rear|side|delt|lateral|shoulder)\b/.test(loose)) return "Shoulders";
+  if (/\b(chest|pec|incline|decline|cable)\b/.test(loose)) return "Chest";
+  if (loose === "fly" || loose === "flies" || loose === "flye" || loose === "flyes") return "Chest";
+  return null;
+}
+
+export function isMuscleGroup(value: string | null | undefined): value is MuscleGroup {
+  return (
+    value === "Other" ||
+    value === "Other / Cardio" ||
+    (MUSCLE_GROUPS as readonly string[]).includes(value ?? "")
+  );
+}
+
+export function classifyMuscle(
+  name: string,
+  kind?: string,
+  remembered?: string | null,
+): MuscleGroup | null {
+  if (isMuscleGroup(remembered) && remembered !== "Other") return remembered;
   const key = normalizeName(name).toLowerCase();
+  if (!key) return kind === "cardio" ? "Other / Cardio" : null;
   if (LIBRARY_MUSCLES[key]) return LIBRARY_MUSCLES[key];
+  const loose = keywordKey(name);
+  if (ALIASES[loose]) return ALIASES[loose];
   const library = findLibraryExercise(name);
   if (library) {
     if (library.group === "Cardio" || library.kind === "cardio") return "Other / Cardio";
@@ -130,9 +261,22 @@ export function muscleGroupFor(name: string, kind?: string): MuscleGroup {
       return library.group as MuscleGroup;
     }
   }
-  const loose = keywordKey(name);
+  const flies = flyGroup(loose);
+  if (flies) return flies;
   for (const rule of KEYWORD_RULES) {
     if (rule.pattern.test(loose)) return rule.group;
   }
-  return "Other / Cardio";
+  const fuzzy = fuzzyGroup(loose);
+  if (fuzzy) return fuzzy;
+  if (CARDIO_PATTERN.test(loose)) return "Other / Cardio";
+  if (kind === "cardio") return "Other / Cardio";
+  return null;
+}
+
+export function muscleGroupFor(name: string, kind?: string, remembered?: string | null): MuscleGroup {
+  return classifyMuscle(name, kind, remembered) ?? (kind === "cardio" ? "Other / Cardio" : "Other");
+}
+
+export function needsMuscleChoice(name: string, kind?: string, remembered?: string | null): boolean {
+  return Boolean(normalizeName(name)) && classifyMuscle(name, kind, remembered) === null;
 }

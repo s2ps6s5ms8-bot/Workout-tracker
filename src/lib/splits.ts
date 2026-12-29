@@ -23,6 +23,7 @@ type ExerciseRow = {
   day_id: string;
   name: string;
   kind: string;
+  muscle_group: string | null;
   sort_order: number;
 };
 
@@ -78,7 +79,7 @@ async function loadSplits(owner: string, splitId?: string): Promise<Split[]> {
     dayIds.length === 0
       ? []
       : await sql<ExerciseRow>(
-          `select id, day_id, name, kind, sort_order
+          `select id, day_id, name, kind, muscle_group, sort_order
            from split_exercises
            where owner = $1 and day_id in (${dayIds.map((_, index) => `$${index + 2}`).join(", ")})
            order by sort_order asc`,
@@ -129,6 +130,7 @@ async function loadSplits(owner: string, splitId?: string): Promise<Split[]> {
         id: exercise.id,
         name: exercise.name,
         kind: (exercise.kind === "cardio" ? "cardio" : "strength") as ExerciseKind,
+        muscleGroup: exercise.muscle_group,
         sets: (setsByExercise.get(exercise.id) ?? []).map((set) => ({
           id: set.id,
           reps: asNumber(set.reps),
@@ -153,9 +155,17 @@ async function replaceDays(owner: string, splitId: string, input: SplitInput) {
     for (const [exerciseIndex, exercise] of day.exercises.entries()) {
       const exerciseId = crypto.randomUUID();
       await sql(
-        `insert into split_exercises (id, day_id, owner, name, kind, sort_order)
-         values ($1, $2, $3, $4, $5, $6)`,
-        [exerciseId, dayId, owner, exercise.name, exercise.kind, exerciseIndex],
+        `insert into split_exercises (id, day_id, owner, name, kind, muscle_group, sort_order)
+         values ($1, $2, $3, $4, $5, $6, $7)`,
+        [
+          exerciseId,
+          dayId,
+          owner,
+          exercise.name,
+          exercise.kind,
+          exercise.muscleGroup ?? null,
+          exerciseIndex,
+        ],
       );
       for (const [setIndex, set] of exercise.sets.entries()) {
         await sql(
@@ -233,6 +243,93 @@ export async function updateSplitWeekdays(
   }
   await sql(`update splits set updated_at = now() where owner = $1 and id = $2`, [owner, id]);
   return getSplit(owner, id);
+}
+
+function isPr(
+  current: { reps: number | null; weightLbs: number | null },
+  logged: { reps: number | null; weightLbs: number | null },
+): boolean {
+  const currentWeight = current.weightLbs ?? 0;
+  const loggedWeight = logged.weightLbs ?? 0;
+  const currentReps = current.reps ?? 0;
+  const loggedReps = logged.reps ?? 0;
+  if (loggedWeight > currentWeight) return true;
+  return loggedWeight === currentWeight && loggedReps > currentReps;
+}
+
+export async function applyLoggedProgressToSplits(
+  owner: string,
+  exercises: { name: string; kind: string; sets: { reps: number | null; weightLbs: number | null; durationSeconds: number | null; distanceMiles: number | null }[] }[],
+): Promise<void> {
+  const splits = await listSplits(owner);
+  for (const split of splits) {
+    for (const day of split.days) {
+      for (const exercise of day.exercises) {
+        const logged = exercises.find(
+          (item) => item.name.trim().toLowerCase() === exercise.name.trim().toLowerCase(),
+        );
+        if (!logged) continue;
+        for (const [index, set] of exercise.sets.entries()) {
+          const source = logged.sets[index] ?? logged.sets[logged.sets.length - 1];
+          if (!source) continue;
+          if (exercise.kind === "cardio" || logged.kind === "cardio") {
+            const nextDuration =
+              (source.durationSeconds ?? 0) > (set.durationSeconds ?? 0)
+                ? source.durationSeconds
+                : set.durationSeconds;
+            const nextDistance =
+              (source.distanceMiles ?? 0) > (set.distanceMiles ?? 0)
+                ? source.distanceMiles
+                : set.distanceMiles;
+            if (nextDuration === set.durationSeconds && nextDistance === set.distanceMiles) continue;
+            await sql(
+              `update split_sets
+               set duration_seconds = $3, distance_miles = $4
+               where owner = $1 and id = $2`,
+              [owner, set.id, nextDuration, nextDistance],
+            );
+            continue;
+          }
+          if (!isPr(set, source)) continue;
+          await sql(
+            `update split_sets
+             set reps = $3, weight_lbs = $4
+             where owner = $1 and id = $2`,
+            [owner, set.id, source.reps, source.weightLbs],
+          );
+        }
+      }
+    }
+  }
+}
+
+export async function reorderDayExercises(
+  owner: string,
+  splitId: string,
+  dayId: string,
+  orderedNames: string[],
+): Promise<Split | null> {
+  const split = await getSplit(owner, splitId);
+  const day = split?.days.find((item) => item.id === dayId);
+  if (!split || !day) return null;
+  const remaining = [...day.exercises];
+  const ordered = [];
+  for (const name of orderedNames) {
+    const index = remaining.findIndex(
+      (exercise) => exercise.name.trim().toLowerCase() === name.trim().toLowerCase(),
+    );
+    if (index < 0) continue;
+    ordered.push(remaining.splice(index, 1)[0]);
+  }
+  ordered.push(...remaining);
+  for (const [index, exercise] of ordered.entries()) {
+    await sql(
+      `update split_exercises set sort_order = $3 where owner = $1 and id = $2`,
+      [owner, exercise.id, index],
+    );
+  }
+  await sql(`update splits set updated_at = now() where owner = $1 and id = $2`, [owner, splitId]);
+  return getSplit(owner, splitId);
 }
 
 export async function activateSplit(owner: string, id: string): Promise<Split | null> {

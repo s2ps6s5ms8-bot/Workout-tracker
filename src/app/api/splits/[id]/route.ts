@@ -1,6 +1,12 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
-import { deleteSplit, getSplit, updateSplit, updateSplitWeekdays } from "@/lib/splits";
+import {
+  deleteSplit,
+  getSplit,
+  reorderDayExercises,
+  updateSplit,
+  updateSplitWeekdays,
+} from "@/lib/splits";
 import { parseSplitInput } from "@/lib/validate";
 import { normalizeWeekdays } from "@/lib/weekdays";
 
@@ -60,6 +66,21 @@ export async function PATCH(request: Request, context: RouteContext) {
     body = await request.json();
   } catch {
     return error("Invalid JSON.", 400);
+  }
+  if (
+    body &&
+    typeof body === "object" &&
+    typeof (body as { dayId?: unknown }).dayId === "string" &&
+    Array.isArray((body as { exerciseNames?: unknown }).exerciseNames)
+  ) {
+    const dayId = (body as { dayId: string }).dayId;
+    const exerciseNames = ((body as { exerciseNames: unknown[] }).exerciseNames).filter(
+      (name): name is string => typeof name === "string" && name.trim() !== "",
+    );
+    if (!validId(dayId) || exerciseNames.length === 0) return error("Send the exercise order.", 400);
+    const split = await reorderDayExercises(ownerKey(identity), id, dayId, exerciseNames);
+    if (!split) return error("Split not found.", 404);
+    return json({ split });
   }
   if (!body || typeof body !== "object" || !Array.isArray((body as { days?: unknown }).days)) {
     return error("Send the weekday assignments.", 400);
