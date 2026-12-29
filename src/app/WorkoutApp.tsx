@@ -875,6 +875,7 @@ export function WorkoutApp() {
                               compactSets={COMPACT_SPLIT_SETS}
                               saveStatus={saveStatus}
                               finishLabel="Finish & save"
+                              dayName={day.name}
                               openExerciseKey={expandedExerciseKey}
                               onOpenExercise={setExpandedExerciseKey}
                               onSetCompleted={() => setRestNonce((value) => value + 1)}

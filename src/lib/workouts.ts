@@ -360,7 +360,7 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
       const current = byName.get(key) ?? {
         name: exercise.name,
         kind: exercise.kind,
-        muscleGroup: muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup),
+        muscleGroup: muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup, workout.title) ?? "",
         sessions: 0,
         bestWeightLbs: null,
         bestReps: null,
@@ -434,6 +434,7 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
 
   const grouped = new Map<string, ExerciseProgress[]>();
   for (const exercise of exercises) {
+    if (!exercise.muscleGroup || exercise.muscleGroup === "Other") continue;
     const list = grouped.get(exercise.muscleGroup) ?? [];
     list.push(exercise);
     grouped.set(exercise.muscleGroup, list);
@@ -443,10 +444,8 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
   for (const name of MUSCLE_GROUPS) {
     muscleGroups.push(summarizeGroup(name, grouped.get(name) ?? []));
   }
-  const other = grouped.get("Other / Cardio") ?? [];
-  if (other.length > 0) muscleGroups.push(summarizeGroup("Other / Cardio", other));
-  const unknown = grouped.get("Other") ?? [];
-  if (unknown.length > 0) muscleGroups.push(summarizeGroup("Other", unknown));
+  const cardio = grouped.get("Other / Cardio") ?? [];
+  if (cardio.length > 0) muscleGroups.push(summarizeGroup("Cardio", cardio));
 
   return {
     workoutsThisWeek,

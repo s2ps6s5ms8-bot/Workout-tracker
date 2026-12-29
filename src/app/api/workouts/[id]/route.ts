@@ -1,6 +1,7 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { applyLoggedProgressToSplits } from "@/lib/splits";
+import { stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
 import { deleteWorkout, getWorkout, updateWorkout } from "@/lib/workouts";
 
@@ -36,11 +37,21 @@ export async function PUT(request: Request, context: RouteContext) {
   }
   const parsed = parseWorkoutInput(body);
   if ("error" in parsed) return error(parsed.error, 400);
+  const stamped = {
+    ...parsed,
+    exercises: parsed.exercises.map((exercise) => ({
+      ...exercise,
+      muscleGroup:
+        stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, parsed.title) ??
+        exercise.muscleGroup ??
+        null,
+    })),
+  };
   const owner = ownerKey(identity);
-  const workout = await updateWorkout(owner, id, parsed);
+  const workout = await updateWorkout(owner, id, stamped);
   if (!workout) return error("Workout not found.", 404);
-  await rememberWorkoutNames(owner, parsed);
-  await applyLoggedProgressToSplits(owner, parsed.exercises);
+  await rememberWorkoutNames(owner, stamped);
+  await applyLoggedProgressToSplits(owner, stamped.exercises);
   return json({ workout });
 }
 

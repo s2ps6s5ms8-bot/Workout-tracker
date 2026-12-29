@@ -1,17 +1,19 @@
 "use client";
 
-import { PICKABLE_MUSCLE_GROUPS } from "@/lib/muscles";
+import { muscleChoicesForDay } from "@/lib/muscles";
 
 export function MusclePick({
   value,
+  dayName,
   onPick,
 }: {
   value?: string | null;
+  dayName?: string | null;
   onPick: (group: string) => void;
 }) {
   return (
     <div className="muscle-pick" role="group" aria-label="Muscle group">
-      {PICKABLE_MUSCLE_GROUPS.map((group) => (
+      {muscleChoicesForDay(dayName).map((group) => (
         <button
           key={group}
           type="button"

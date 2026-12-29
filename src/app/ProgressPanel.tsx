@@ -141,7 +141,7 @@ export function ProgressPanel({
                 aria-expanded={open}
                 onClick={() => setOpenGroup(open ? null : group.name)}
               >
-                <strong>{group.name}</strong>
+                <strong>{group.name === "Other / Cardio" ? "Cardio" : group.name}</strong>
                 <span className="muscle-meta">
                   <span className="muscle-change">{formatChange(group.changePct, group.status)}</span>
                   <span className={`status-pill ${group.status}`}>{statusLabel(group.status)}</span>

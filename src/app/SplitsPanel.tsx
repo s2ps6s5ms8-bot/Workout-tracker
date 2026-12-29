@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import { MusclePick } from "./MusclePick";
-import { classifyMuscle, needsMuscleChoice } from "@/lib/muscles";
+import { inferredMuscleForDay, needsMuscleChoice } from "@/lib/muscles";
 import { findLibraryExercise, normalizeName } from "@/lib/library";
 import { SPLIT_TEMPLATES, blankSplit } from "@/lib/split-templates";
 import { WEEKDAY_PILLS, formatWeekdays, toggleWeekdayAssignment } from "@/lib/weekdays";
@@ -542,7 +542,7 @@ export function SplitsPanel({
                     onChange={(event) => {
                       const name = event.target.value;
                       const match = findLibraryExercise(name);
-                      const group = classifyMuscle(name, match?.kind ?? exercise.kind);
+                      const group = inferredMuscleForDay(name, match?.kind ?? exercise.kind, null, day.name);
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,
                         name,
@@ -580,9 +580,10 @@ export function SplitsPanel({
                     Remove
                   </button>
                 </div>
-                {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+                {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup, day.name) ? (
                   <MusclePick
                     value={exercise.muscleGroup}
+                    dayName={day.name}
                     onPick={(group) =>
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,

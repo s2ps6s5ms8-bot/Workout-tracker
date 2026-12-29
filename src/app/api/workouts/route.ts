@@ -2,11 +2,26 @@ import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { refileOwnerExercises } from "@/lib/refile";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { applyLoggedProgressToSplits } from "@/lib/splits";
+import { stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
+import type { WorkoutInput } from "@/lib/types";
 import { createWorkout, listWorkouts, upsertDayWorkout } from "@/lib/workouts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+function stampWorkout(input: WorkoutInput): WorkoutInput {
+  return {
+    ...input,
+    exercises: input.exercises.map((exercise) => ({
+      ...exercise,
+      muscleGroup:
+        stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, input.title) ??
+        exercise.muscleGroup ??
+        null,
+    })),
+  };
+}
 
 export async function GET(request: Request) {
   const identity = await requireViewer(request);
@@ -28,15 +43,16 @@ export async function POST(request: Request) {
   }
   const parsed = parseWorkoutInput(body);
   if ("error" in parsed) return error(parsed.error, 400);
+  const stamped = stampWorkout(parsed);
   const owner = ownerKey(identity);
   const upsertSameDay =
     Boolean(body) &&
     typeof body === "object" &&
     (body as { upsertSameDay?: unknown }).upsertSameDay === true;
   const workout = upsertSameDay
-    ? await upsertDayWorkout(owner, parsed)
-    : await createWorkout(owner, parsed);
-  await rememberWorkoutNames(owner, parsed);
-  await applyLoggedProgressToSplits(owner, parsed.exercises);
+    ? await upsertDayWorkout(owner, stamped)
+    : await createWorkout(owner, stamped);
+  await rememberWorkoutNames(owner, stamped);
+  await applyLoggedProgressToSplits(owner, stamped.exercises);
   return json({ workout }, upsertSameDay ? 200 : 201);
 }

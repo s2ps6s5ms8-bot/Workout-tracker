@@ -23,7 +23,7 @@ register(
   pathToFileURL("./"),
 );
 
-const { classifyMuscle, muscleGroupFor } = await import("../src/lib/muscles.ts");
+const { classifyMuscle, muscleGroupFor, musclesForDayName, inferredMuscleForDay, needsMuscleChoice } = await import("../src/lib/muscles.ts");
 const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts");
 
 test("side delt flies classify as Shoulders, not Cardio", () => {
@@ -31,9 +31,29 @@ test("side delt flies classify as Shoulders, not Cardio", () => {
   assert.equal(muscleGroupFor("side delt flies", "strength"), "Shoulders");
 });
 
-test("unrecognized strength names do not fall into Cardio", () => {
+test("unrecognized strength names do not fall into Cardio or Other", () => {
   assert.equal(classifyMuscle("mystery gym move", "strength"), null);
-  assert.equal(muscleGroupFor("mystery gym move", "strength"), "Other");
+  assert.equal(muscleGroupFor("mystery gym move", "strength"), null);
+});
+
+test("unrecognized split exercises inherit a single-muscle day", () => {
+  assert.deepEqual(musclesForDayName("Chest"), ["Chest"]);
+  assert.deepEqual(musclesForDayName("Leg"), ["Legs"]);
+  assert.equal(inferredMuscleForDay("cable thing", "strength", null, "Chest"), "Chest");
+  assert.equal(inferredMuscleForDay("cable thing", "strength", null, "Leg"), "Legs");
+  assert.equal(needsMuscleChoice("cable thing", "strength", null, "Chest"), false);
+});
+
+test("multi-muscle days ask only for that day's muscles", () => {
+  assert.deepEqual(musclesForDayName("Chest & Back"), ["Chest", "Back"]);
+  assert.equal(needsMuscleChoice("cable thing", "strength", null, "Chest & Back"), true);
+  assert.equal(inferredMuscleForDay("cable thing", "strength", "Back", "Chest & Back"), "Back");
+});
+
+test("days with no muscle fall back to the full pick, never Other", () => {
+  assert.deepEqual(musclesForDayName("Day 1"), []);
+  assert.equal(needsMuscleChoice("cable thing", "strength", null, "Day 1"), true);
+  assert.equal(muscleGroupFor("cable thing", "strength", null, "Day 1"), null);
 });
 
 test("adduction stays under Legs", () => {

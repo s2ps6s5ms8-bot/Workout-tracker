@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import { MusclePick } from "./MusclePick";
-import { classifyMuscle, needsMuscleChoice } from "@/lib/muscles";
+import { inferredMuscleForDay, needsMuscleChoice } from "@/lib/muscles";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -55,6 +55,7 @@ export function WorkoutForm({
   onOpenExercise,
   onSetCompleted,
   onSave,
+  dayName = null,
 }: {
   draft: DraftWorkout;
   setDraft: (next: DraftWorkout | ((current: DraftWorkout) => DraftWorkout)) => void;
@@ -72,6 +73,7 @@ export function WorkoutForm({
   onOpenExercise?: (key: string | null) => void;
   onSetCompleted?: () => void;
   onSave: () => void;
+  dayName?: string | null;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
   const [finishHint, setFinishHint] = useState(false);
@@ -351,7 +353,7 @@ export function WorkoutForm({
                     onChange={(event) => {
                     const name = event.target.value;
                     const match = findLibraryExercise(name);
-                    const group = classifyMuscle(name, match?.kind ?? exercise.kind);
+                    const group = inferredMuscleForDay(name, match?.kind ?? exercise.kind, null, dayName ?? draft.title);
                     updateExercise(exercise.key, {
                       name,
                       kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : exercise.kind),
@@ -376,9 +378,10 @@ export function WorkoutForm({
                 </button>
               </div>
               {isCustom ? <p className="hint">Saved for next time.</p> : null}
-              {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+              {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup, dayName ?? draft.title) ? (
                 <MusclePick
                   value={exercise.muscleGroup}
+                  dayName={dayName ?? draft.title}
                   onPick={(group) =>
                     updateExercise(exercise.key, {
                       muscleGroup: group,
@@ -701,7 +704,7 @@ export function WorkoutForm({
                     onChange={(event) => {
                     const name = event.target.value;
                     const match = findLibraryExercise(name);
-                    const group = classifyMuscle(name, match?.kind ?? exercise.kind);
+                    const group = inferredMuscleForDay(name, match?.kind ?? exercise.kind, null, dayName ?? draft.title);
                     updateExercise(exercise.key, {
                       name,
                       kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : exercise.kind),
@@ -727,9 +730,10 @@ export function WorkoutForm({
               </button>
             </div>
             {isCustom ? <p className="hint">Saved for next time.</p> : null}
-            {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+            {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup, dayName ?? draft.title) ? (
               <MusclePick
                 value={exercise.muscleGroup}
+                dayName={dayName ?? draft.title}
                 onPick={(group) =>
                   updateExercise(exercise.key, {
                     muscleGroup: group,
