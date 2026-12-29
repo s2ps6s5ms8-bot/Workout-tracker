@@ -109,7 +109,7 @@ function splitMuscles(split: Split | null): string[] {
   const names = new Set<string>();
   for (const day of splitDays(split)) {
     for (const exercise of day.exercises) {
-      names.add(muscleGroupFor(exercise.name, exercise.kind));
+      names.add(muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup));
     }
   }
   return [...names];
@@ -118,7 +118,7 @@ function splitMuscles(split: Split | null): string[] {
 function plannedLiftForMuscle(split: Split | null, muscle: string): { exercise: string; day: string } | null {
   for (const day of splitDays(split)) {
     for (const exercise of day.exercises) {
-      if (muscleGroupFor(exercise.name, exercise.kind) === muscle) {
+      if (muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup) === muscle) {
         return { exercise: exercise.name, day: day.name };
       }
     }
@@ -151,7 +151,7 @@ function liftsInWeek(workouts: Workout[], start: string, end: string): Map<strin
         lifts.set(key, {
           name: exercise.name,
           kind: exercise.kind,
-          muscle: muscleGroupFor(exercise.name, exercise.kind),
+          muscle: muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup),
           score: bestScore,
           bestSet,
           sessions,
@@ -239,12 +239,14 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   const weekLabel = formatWeekRange(window.weekStart, window.weekEnd);
   const prevLabel = formatWeekRange(window.prevStart, window.prevEnd);
 
-  const muscleNames = [...MUSCLE_GROUPS, "Other / Cardio"].filter((name, index, list) => list.indexOf(name) === index);
+  const muscleNames = [...MUSCLE_GROUPS, "Other / Cardio", "Other"].filter((name, index, list) => list.indexOf(name) === index);
   const planned = new Set(splitMuscles(split));
   const trained = new Set([...weekLifts.values()].map((lift) => lift.muscle));
   const trainedBefore = new Set<string>(
     completedWorkouts.flatMap((workout) =>
-      workout.exercises.map((exercise) => muscleGroupFor(exercise.name, exercise.kind)),
+      workout.exercises.map((exercise) =>
+        muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup),
+      ),
     ),
   );
 

@@ -30,6 +30,7 @@ type ExerciseRow = {
   workout_id: string;
   name: string;
   kind: string;
+  muscle_group: string | null;
   sort_order: number;
 };
 
@@ -83,7 +84,7 @@ async function loadWorkouts(owner: string, workoutId?: string): Promise<Workout[
   const ids = workouts.map((row) => row.id);
   const placeholders = ids.map((_, index) => `$${index + 2}`).join(", ");
   const exercises = await sql<ExerciseRow>(
-    `select id, workout_id, name, kind, sort_order
+    `select id, workout_id, name, kind, muscle_group, sort_order
      from exercises
      where owner = $1 and workout_id in (${placeholders})
      order by sort_order asc`,
@@ -125,6 +126,7 @@ async function loadWorkouts(owner: string, workoutId?: string): Promise<Workout[
       id: exercise.id,
       name: exercise.name,
       kind: exercise.kind === "cardio" ? "cardio" : "strength",
+      muscleGroup: exercise.muscle_group,
       sets: (setsByExercise.get(exercise.id) ?? []).map(toSet),
     })),
   }));
@@ -135,9 +137,17 @@ async function replaceExercises(owner: string, workoutId: string, input: Workout
   for (const [exerciseIndex, exercise] of input.exercises.entries()) {
     const exerciseId = crypto.randomUUID();
     await sql(
-      `insert into exercises (id, workout_id, owner, name, kind, sort_order)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [exerciseId, workoutId, owner, exercise.name, exercise.kind, exerciseIndex],
+      `insert into exercises (id, workout_id, owner, name, kind, muscle_group, sort_order)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        exerciseId,
+        workoutId,
+        owner,
+        exercise.name,
+        exercise.kind,
+        exercise.muscleGroup ?? null,
+        exerciseIndex,
+      ],
     );
     for (const [setIndex, set] of exercise.sets.entries()) {
       await sql(
@@ -280,7 +290,7 @@ export async function recentExercises(owner: string): Promise<RecentExercise[]> 
           distanceMiles: last?.distanceMiles ?? null,
         },
       });
-      if (recent.length >= 12) return recent;
+      if (recent.length >= 200) return recent;
     }
   }
   return recent;
@@ -350,7 +360,7 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
       const current = byName.get(key) ?? {
         name: exercise.name,
         kind: exercise.kind,
-        muscleGroup: muscleGroupFor(exercise.name, exercise.kind),
+        muscleGroup: muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup),
         sessions: 0,
         bestWeightLbs: null,
         bestReps: null,
@@ -435,6 +445,8 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
   }
   const other = grouped.get("Other / Cardio") ?? [];
   if (other.length > 0) muscleGroups.push(summarizeGroup("Other / Cardio", other));
+  const unknown = grouped.get("Other") ?? [];
+  if (unknown.length > 0) muscleGroups.push(summarizeGroup("Other", unknown));
 
   return {
     workoutsThisWeek,

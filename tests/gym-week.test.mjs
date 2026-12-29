@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pathToFileURL } from "node:url";
+import { register } from "node:module";
+
+register(
+  "data:text/javascript," +
+    encodeURIComponent(`
+      export async function resolve(specifier, context, nextResolve) {
+        if (specifier.startsWith("@/")) {
+          return nextResolve(new URL("./src/" + specifier.slice(2) + ".ts", "file:///workspace/").href, context);
+        }
+        if ((specifier.startsWith("./") || specifier.startsWith("../")) && !specifier.endsWith(".ts") && !specifier.endsWith(".js") && !specifier.endsWith(".mjs")) {
+          try {
+            return await nextResolve(specifier + ".ts", context);
+          } catch {
+            return nextResolve(specifier, context);
+          }
+        }
+        return nextResolve(specifier, context);
+      }
+    `),
+  pathToFileURL("./"),
+);
+
+const { classifyMuscle, muscleGroupFor } = await import("../src/lib/muscles.ts");
+const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts");
+
+test("side delt flies classify as Shoulders, not Cardio", () => {
+  assert.equal(classifyMuscle("side delt flies", "strength"), "Shoulders");
+  assert.equal(muscleGroupFor("side delt flies", "strength"), "Shoulders");
+});
+
+test("unrecognized strength names do not fall into Cardio", () => {
+  assert.equal(classifyMuscle("mystery gym move", "strength"), null);
+  assert.equal(muscleGroupFor("mystery gym move", "strength"), "Other");
+});
+
+test("adduction stays under Legs", () => {
+  assert.equal(muscleGroupFor("Adduction", "strength"), "Legs");
+  assert.equal(muscleGroupFor("hip adduction", "strength"), "Legs");
+});
+
+test("fuzzy and alias matching catches common gym names", () => {
+  assert.equal(muscleGroupFor("laterl raise", "strength"), "Shoulders");
+  assert.equal(muscleGroupFor("pec deck", "strength"), "Chest");
+  assert.equal(muscleGroupFor("rdl", "strength"), "Legs");
+});
+
+test("Log uses the latest saved weight and reps for each set", () => {
+  const split = {
+    id: "split",
+    name: "Split",
+    isActive: true,
+    createdAt: "",
+    updatedAt: "",
+    days: [
+      {
+        id: "day",
+        name: "Leg",
+        weekdays: [3],
+        exercises: [
+          {
+            id: "ex",
+            name: "Squat",
+            kind: "strength",
+            sets: [
+              { id: "a", reps: 5, weightLbs: 185, durationSeconds: null, distanceMiles: null },
+              { id: "b", reps: 5, weightLbs: 185, durationSeconds: null, distanceMiles: null },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const workouts = [
+    {
+      id: "w1",
+      title: "Leg",
+      workoutDate: "2026-12-22",
+      notes: "",
+      createdAt: "",
+      updatedAt: "",
+      exercises: [
+        {
+          id: "e1",
+          name: "Squat",
+          kind: "strength",
+          sets: [
+            { id: "s1", reps: 6, weightLbs: 235, durationSeconds: null, distanceMiles: null },
+            { id: "s2", reps: 4, weightLbs: 245, durationSeconds: null, distanceMiles: null },
+          ],
+        },
+      ],
+    },
+  ];
+  const draft = draftFromSplitDay(split, "day", [], true, workouts);
+  assert.equal(draft.exercises[0].sets[0].weightLbs, "235");
+  assert.equal(draft.exercises[0].sets[0].reps, "6");
+  assert.equal(draft.exercises[0].sets[1].weightLbs, "245");
+  assert.equal(draft.exercises[0].sets[1].reps, "4");
+  assert.equal(draft.exercises[0].sets[0].completed, undefined);
+});
+
+test("checks from one split day do not mark another day done", () => {
+  const split = {
+    id: "split",
+    name: "Split",
+    isActive: true,
+    createdAt: "",
+    updatedAt: "",
+    days: [
+      {
+        id: "a",
+        name: "Push A",
+        weekdays: [],
+        exercises: [
+          {
+            id: "ex-a",
+            name: "Bench Press",
+            kind: "strength",
+            sets: [{ id: "a1", reps: 8, weightLbs: 135, durationSeconds: null, distanceMiles: null }],
+          },
+        ],
+      },
+      {
+        id: "b",
+        name: "Push B",
+        weekdays: [],
+        exercises: [
+          {
+            id: "ex-b",
+            name: "Bench Press",
+            kind: "strength",
+            sets: [{ id: "b1", reps: 8, weightLbs: 135, durationSeconds: null, distanceMiles: null }],
+          },
+        ],
+      },
+    ],
+  };
+  const server = {
+    id: "w",
+    title: "Push A",
+    workoutDate: "2026-12-29",
+    notes: "",
+    createdAt: "",
+    updatedAt: "",
+    exercises: [
+      {
+        id: "e",
+        name: "Bench Press",
+        kind: "strength",
+        sets: [{ id: "s", reps: 8, weightLbs: 155, durationSeconds: null, distanceMiles: null }],
+      },
+    ],
+  };
+  const otherDay = hydrateSplitDay({
+    split,
+    dayId: "b",
+    recent: [],
+    useLast: true,
+    local: null,
+    server,
+    workouts: [server],
+    sessionDate: "2026-12-29",
+  });
+  assert.equal(otherDay.title, "Push B");
+  assert.equal(Boolean(otherDay.exercises[0].sets[0].completed), false);
+  assert.equal(otherDay.exercises[0].sets[0].weightLbs, "155");
+});

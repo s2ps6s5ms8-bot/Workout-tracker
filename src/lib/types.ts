@@ -10,6 +10,7 @@ export type SetInput = {
 export type ExerciseInput = {
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   sets: SetInput[];
 };
 
@@ -26,6 +27,7 @@ export type WorkoutExercise = {
   id: string;
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   sets: WorkoutSet[];
 };
 
@@ -54,6 +56,7 @@ export type LibraryExerciseOption = {
 export type SavedExerciseOption = {
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
 };
 
 export type LibraryPayload = {
@@ -134,6 +137,7 @@ export type SplitExercise = {
   id: string;
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   sets: SplitSet[];
 };
 

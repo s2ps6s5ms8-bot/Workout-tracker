@@ -65,7 +65,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
       // Vibration is optional and may be blocked.
     }
     clearDoneTimer();
-    doneTimer.current = window.setTimeout(() => hide(), 3000);
+    doneTimer.current = window.setTimeout(() => hide(), 1500);
   }
 
   useEffect(() => {
@@ -138,7 +138,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
         }}
       >
         {done ? (
-          <strong className="rest-done">Rest done ✓</strong>
+          <strong className="rest-done">Rest done</strong>
         ) : (
           <>
             <span className="rest-label">Rest</span>

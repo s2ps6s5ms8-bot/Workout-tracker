@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, mondayOfWeek, todayLocalIso } from "@/lib/dates";
 import { WEEKDAY_PILLS, isoWeekday, weekdayLabel } from "@/lib/weekdays";
 import { namesMatch } from "@/lib/library";
@@ -170,11 +170,11 @@ export function WorkoutApp() {
   const refresh = useCallback(async () => {
     const today = todayLocalIso();
     const [meRes, workoutsRes, libraryRes, progressRes, splitsRes] = await Promise.all([
-      fetch("/api/me"),
-      fetch("/api/workouts"),
-      fetch("/api/library"),
-      fetch(`/api/progress?today=${today}`),
-      fetch("/api/splits"),
+      fetch("/api/me", { cache: "no-store" }),
+      fetch("/api/workouts", { cache: "no-store" }),
+      fetch("/api/library", { cache: "no-store" }),
+      fetch(`/api/progress?today=${today}`, { cache: "no-store" }),
+      fetch("/api/splits", { cache: "no-store" }),
     ]);
     if (!meRes.ok || !workoutsRes.ok || !libraryRes.ok || !progressRes.ok || !splitsRes.ok) {
       throw new Error("Could not load your workouts.");
@@ -253,6 +253,7 @@ export function WorkoutApp() {
         .map((exercise) => ({
           name: exercise.name,
           kind: exercise.kind,
+          muscleGroup: exercise.muscleGroup ?? null,
           sets: exercise.sets
             .filter((set) => !completedOnly || set.completed)
             .map((set) => setFromDraft(set, exercise.kind)),
@@ -359,7 +360,15 @@ export function WorkoutApp() {
         if (historyEdit) baselineRef.current = draftFingerprint(draftRef.current);
         if (!options?.keepalive) {
           setSaveStatus("saved");
-          await refresh();
+          if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input, textarea")) {
+            window.setTimeout(() => {
+              if (!(document.activeElement instanceof HTMLElement && document.activeElement.matches("input, textarea"))) {
+                void refresh();
+              }
+            }, 400);
+          } else {
+            await refresh();
+          }
         }
       } catch {
         if (!options?.keepalive) setSaveStatus(null);
@@ -378,10 +387,10 @@ export function WorkoutApp() {
     if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
     autosaveTimer.current = window.setTimeout(() => {
       void autosaveWorkout();
-    }, 700);
+    }, 250);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (loading || restoredRef.current) return;
     restoredRef.current = true;
     const stored = readCurrentStoredDraft();
@@ -408,6 +417,8 @@ export function WorkoutApp() {
           useLast: useLastWeights,
           local: restored,
           server,
+          workouts,
+          sessionDate: restored.workoutDate,
         })
       : restored;
     const savedId = latest?.id ?? stored.savedWorkoutId ?? server?.id ?? null;
@@ -448,6 +459,8 @@ export function WorkoutApp() {
       useLast: useLastWeights,
       local: null,
       server,
+      workouts,
+      sessionDate: today,
     });
     draftDayIdRef.current = day.id;
     setLogMode("split");
@@ -460,6 +473,28 @@ export function WorkoutApp() {
     // Only recover a server workout when there is no local draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, workouts, splits, activeSplit]);
+
+  useEffect(() => {
+    if (loading || !activeSplit || !expandedDayId || logMode !== "split" || historySession) return;
+    const day = activeSplit.days.find((item) => item.id === expandedDayId);
+    if (!day) return;
+    const nextNames = draft.exercises.map((exercise) => exercise.name.trim()).filter(Boolean);
+    const currentNames = day.exercises.map((exercise) => exercise.name.trim());
+    if (nextNames.length === 0 || nextNames.join("|").toLowerCase() === currentNames.join("|").toLowerCase()) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/splits/${activeSplit.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ dayId: day.id, exerciseNames: nextNames }),
+        cache: "no-store",
+      }).then(() => refresh());
+    }, 300);
+    return () => window.clearTimeout(timer);
+    // Persist a Log reorder onto the split day so the order survives closing the app.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.exercises, expandedDayId, activeSplit, loading, logMode, historySession]);
 
   useEffect(() => {
     if (loading) return;
@@ -541,6 +576,8 @@ export function WorkoutApp() {
         useLast: useLastWeights,
         local,
         server,
+        workouts,
+        sessionDate,
       }),
       workoutDate: sessionDate,
     };

@@ -4,21 +4,24 @@ import {
   isLibraryTitle,
   normalizeName,
 } from "./library";
+import { classifyMuscle, isMuscleGroup } from "./muscles";
 import type { ExerciseKind, WorkoutInput } from "./types";
 
 export type SavedExercise = {
   name: string;
   kind: ExerciseKind;
+  muscleGroup: string | null;
 };
 
 export async function listSavedExercises(owner: string): Promise<SavedExercise[]> {
-  const rows = await sql<{ name: string; kind: string }>(
-    `select name, kind from saved_exercises where owner = $1 order by created_at desc, name asc`,
+  const rows = await sql<{ name: string; kind: string; muscle_group: string | null }>(
+    `select name, kind, muscle_group from saved_exercises where owner = $1 order by created_at desc, name asc`,
     [owner],
   );
   return rows.map((row) => ({
     name: row.name,
     kind: row.kind === "cardio" ? "cardio" : "strength",
+    muscleGroup: row.muscle_group,
   }));
 }
 
@@ -30,27 +33,45 @@ export async function listSavedTitles(owner: string): Promise<string[]> {
   return rows.map((row) => row.title);
 }
 
-async function rememberExercise(owner: string, name: string, kind: ExerciseKind) {
+export async function rememberedMuscleGroups(owner: string): Promise<Map<string, string>> {
+  const rows = await sql<{ name: string; muscle_group: string | null }>(
+    `select name, muscle_group from saved_exercises where owner = $1 and muscle_group is not null`,
+    [owner],
+  );
+  return new Map(
+    rows
+      .filter((row) => isMuscleGroup(row.muscle_group))
+      .map((row) => [row.name.trim().toLowerCase(), row.muscle_group as string]),
+  );
+}
+
+async function rememberExercise(
+  owner: string,
+  name: string,
+  kind: ExerciseKind,
+  muscleGroup?: string | null,
+) {
   const clean = normalizeName(name);
-  if (!clean || isLibraryExercise(clean)) return;
+  if (!clean) return;
+  const classified = classifyMuscle(clean, kind, muscleGroup);
+  const group = isMuscleGroup(muscleGroup) ? muscleGroup : classified;
+  if (isLibraryExercise(clean) && !muscleGroup) return;
   const existing = await sql<{ id: string }>(
     `select id from saved_exercises where owner = $1 and lower(name) = lower($2)`,
     [owner, clean],
   );
   if (existing.length > 0) {
-    await sql(`update saved_exercises set kind = $3 where owner = $1 and lower(name) = lower($2)`, [
-      owner,
-      clean,
-      kind,
-    ]);
+    await sql(
+      `update saved_exercises set kind = $3, muscle_group = coalesce($4, muscle_group) where owner = $1 and lower(name) = lower($2)`,
+      [owner, clean, kind, group],
+    );
     return;
   }
-  await sql(`insert into saved_exercises (id, owner, name, kind) values ($1, $2, $3, $4)`, [
-    crypto.randomUUID(),
-    owner,
-    clean,
-    kind,
-  ]);
+  if (isLibraryExercise(clean) && !muscleGroup) return;
+  await sql(
+    `insert into saved_exercises (id, owner, name, kind, muscle_group) values ($1, $2, $3, $4, $5)`,
+    [crypto.randomUUID(), owner, clean, kind, group],
+  );
 }
 
 async function rememberTitle(owner: string, title: string) {
@@ -71,6 +92,16 @@ async function rememberTitle(owner: string, title: string) {
 export async function rememberWorkoutNames(owner: string, input: WorkoutInput) {
   await rememberTitle(owner, input.title);
   for (const exercise of input.exercises) {
-    await rememberExercise(owner, exercise.name, exercise.kind);
+    await rememberExercise(owner, exercise.name, exercise.kind, exercise.muscleGroup);
   }
+}
+
+export async function rememberMuscleGroup(
+  owner: string,
+  name: string,
+  kind: ExerciseKind,
+  muscleGroup: string,
+) {
+  if (!isMuscleGroup(muscleGroup)) return;
+  await rememberExercise(owner, name, kind, muscleGroup);
 }

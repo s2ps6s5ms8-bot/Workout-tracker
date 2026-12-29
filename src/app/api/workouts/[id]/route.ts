@@ -1,5 +1,6 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
+import { applyLoggedProgressToSplits } from "@/lib/splits";
 import { parseWorkoutInput } from "@/lib/validate";
 import { deleteWorkout, getWorkout, updateWorkout } from "@/lib/workouts";
 
@@ -39,6 +40,7 @@ export async function PUT(request: Request, context: RouteContext) {
   const workout = await updateWorkout(owner, id, parsed);
   if (!workout) return error("Workout not found.", 404);
   await rememberWorkoutNames(owner, parsed);
+  await applyLoggedProgressToSplits(owner, parsed.exercises);
   return json({ workout });
 }
 

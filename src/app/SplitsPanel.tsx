@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
+import { MusclePick } from "./MusclePick";
+import { classifyMuscle, needsMuscleChoice } from "@/lib/muscles";
 import { findLibraryExercise, normalizeName } from "@/lib/library";
 import { SPLIT_TEMPLATES, blankSplit } from "@/lib/split-templates";
 import { WEEKDAY_PILLS, formatWeekdays, toggleWeekdayAssignment } from "@/lib/weekdays";
@@ -25,6 +27,7 @@ type DraftExercise = {
   key: string;
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   sets: DraftSet[];
 };
 
@@ -41,6 +44,12 @@ type DraftSplit = {
   name: string;
   days: DraftDay[];
 };
+
+function cleanNumeric(value: string): string {
+  const cleaned = value.replace(/[^0-9.]/g, "");
+  const [whole, ...rest] = cleaned.split(".");
+  return rest.length > 0 ? `${whole}.${rest.join("")}` : whole;
+}
 
 function uid(): string {
   return crypto.randomUUID();
@@ -108,6 +117,7 @@ function draftFromInput(input: SplitInput, id?: string): DraftSplit {
         key: uid(),
         name: exercise.name,
         kind: exercise.kind,
+        muscleGroup: exercise.muscleGroup ?? null,
         sets: exercise.sets.map((set) =>
           emptySet({
             reps: set.reps === null ? "" : String(set.reps),
@@ -132,6 +142,7 @@ function draftFromSplit(split: Split): DraftSplit {
         exercises: day.exercises.map((exercise) => ({
           name: exercise.name,
           kind: exercise.kind,
+          muscleGroup: exercise.muscleGroup ?? null,
           sets: exercise.sets.map((set) => ({
             reps: set.reps,
             weightLbs: set.weightLbs,
@@ -158,6 +169,7 @@ function toInput(draft: DraftSplit): SplitInput {
       exercises: day.exercises.map((exercise) => ({
         name: exercise.name,
         kind: exercise.kind,
+        muscleGroup: exercise.muscleGroup ?? null,
         sets: exercise.sets.map((set) => setFromDraft(set, exercise.kind)),
       })),
     })),
@@ -523,13 +535,19 @@ export function SplitsPanel({
                     placeholder="Exercise name"
                     aria-label="Exercise name"
                     list={`split-exercises-${exercise.key}`}
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                     onChange={(event) => {
                       const name = event.target.value;
                       const match = findLibraryExercise(name);
+                      const group = classifyMuscle(name, match?.kind ?? exercise.kind);
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,
                         name,
-                        kind: match?.kind ?? entry.kind,
+                        kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : entry.kind),
+                        muscleGroup: group,
                       }));
                     }}
                   />
@@ -562,6 +580,18 @@ export function SplitsPanel({
                     Remove
                   </button>
                 </div>
+                {needsMuscleChoice(exercise.name, exercise.kind, exercise.muscleGroup) ? (
+                  <MusclePick
+                    value={exercise.muscleGroup}
+                    onPick={(group) =>
+                      updateDraftExercise(day.key, exercise.key, (entry) => ({
+                        ...entry,
+                        muscleGroup: group,
+                        kind: group === "Other / Cardio" ? "cardio" : "strength",
+                      }))
+                    }
+                  />
+                ) : null}
                 <div className="set-col-heads">
                   <span>Sets</span>
                   <span>{exercise.kind === "strength" ? "Weight (lbs)" : "Min"}</span>
@@ -587,7 +617,9 @@ export function SplitsPanel({
                             −
                           </button>
                           <input
-                            type="number"
+                            type="text"
+                            autoComplete="off"
+                            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                             inputMode="decimal"
                             min={0}
                             step={0.5}
@@ -595,7 +627,7 @@ export function SplitsPanel({
                             value={set.weightLbs}
                             onChange={(event) =>
                               updateDraftSet(day.key, exercise.key, set.key, {
-                                weightLbs: event.target.value,
+                                weightLbs: cleanNumeric(event.target.value),
                               })
                             }
                           />
@@ -626,7 +658,9 @@ export function SplitsPanel({
                             −
                           </button>
                           <input
-                            type="number"
+                            type="text"
+                            autoComplete="off"
+                            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                             inputMode="numeric"
                             min={0}
                             step={1}
@@ -634,7 +668,7 @@ export function SplitsPanel({
                             value={set.reps}
                             onChange={(event) =>
                               updateDraftSet(day.key, exercise.key, set.key, {
-                                reps: event.target.value,
+                                reps: cleanNumeric(event.target.value),
                               })
                             }
                           />
@@ -668,7 +702,9 @@ export function SplitsPanel({
                             −
                           </button>
                           <input
-                            type="number"
+                            type="text"
+                            autoComplete="off"
+                            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                             inputMode="decimal"
                             min={0}
                             step={0.5}
@@ -676,7 +712,7 @@ export function SplitsPanel({
                             value={set.durationMin}
                             onChange={(event) =>
                               updateDraftSet(day.key, exercise.key, set.key, {
-                                durationMin: event.target.value,
+                                durationMin: cleanNumeric(event.target.value),
                               })
                             }
                           />
@@ -707,7 +743,9 @@ export function SplitsPanel({
                             −
                           </button>
                           <input
-                            type="number"
+                            type="text"
+                            autoComplete="off"
+                            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center" })}
                             inputMode="decimal"
                             min={0}
                             step={0.1}
@@ -715,7 +753,7 @@ export function SplitsPanel({
                             value={set.distanceMiles}
                             onChange={(event) =>
                               updateDraftSet(day.key, exercise.key, set.key, {
-                                distanceMiles: event.target.value,
+                                distanceMiles: cleanNumeric(event.target.value),
                               })
                             }
                           />

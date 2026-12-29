@@ -21,6 +21,7 @@ export type DraftExercise = {
   key: string;
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   sets: DraftSet[];
   libraryOpen: boolean;
   libraryQuery: string;
@@ -53,6 +54,7 @@ export function emptyExercise(kind: ExerciseKind = "strength"): DraftExercise {
     key: uid(),
     name: "",
     kind,
+    muscleGroup: null,
     sets: [emptySet()],
     libraryOpen: false,
     libraryQuery: "",
@@ -97,11 +99,29 @@ export function lastSetFromRecent(recent: RecentExercise[], name: string): Recen
   return recent.find((exercise) => namesMatch(exercise.name, name));
 }
 
+export function latestLoggedSets(workouts: Workout[], name: string): Workout["exercises"][number] | undefined {
+  for (const workout of workouts) {
+    const match = workout.exercises.find((exercise) => namesMatch(exercise.name, name));
+    if (match && match.sets.length > 0) return match;
+  }
+  return undefined;
+}
+
+function loggedValue(
+  logged: { reps: number | null; weightLbs: number | null; durationSeconds: number | null; distanceMiles: number | null } | undefined,
+  fallback: SetInput,
+  index: number,
+  sets: { reps: number | null; weightLbs: number | null; durationSeconds: number | null; distanceMiles: number | null }[],
+) {
+  return sets[index] ?? logged ?? fallback;
+}
+
 export function draftFromSplitDay(
   split: Split,
   dayId: string,
   recent: RecentExercise[],
   useLast: boolean,
+  workouts: Workout[] = [],
 ): DraftWorkout {
   const day = split.days.find((item) => item.id === dayId) ?? split.days[0];
   return {
@@ -109,41 +129,46 @@ export function draftFromSplitDay(
     workoutDate: todayLocalIso(),
     notes: "",
     exercises: (day?.exercises ?? []).map((exercise) => {
+      const latest = useLast ? latestLoggedSets(workouts, exercise.name) : undefined;
       const previous = useLast ? lastSetFromRecent(recent, exercise.name) : undefined;
       return {
         key: uid(),
         name: exercise.name,
-        kind: exercise.kind,
+        kind: latest?.kind ?? exercise.kind,
+        muscleGroup: latest?.muscleGroup ?? exercise.muscleGroup ?? null,
         libraryOpen: false,
         libraryQuery: "",
-        sets: exercise.sets.map((set) =>
-          emptySet({
+        sets: exercise.sets.map((set, index) => {
+          const logged = latest
+            ? loggedValue(latest.sets[latest.sets.length - 1], set, index, latest.sets)
+            : previous?.lastSet;
+          return emptySet({
             reps:
-              previous?.lastSet.reps !== null && previous?.lastSet.reps !== undefined
-                ? String(previous.lastSet.reps)
+              logged?.reps !== null && logged?.reps !== undefined
+                ? String(logged.reps)
                 : set.reps === null
                   ? ""
                   : String(set.reps),
             weightLbs:
-              previous?.lastSet.weightLbs !== null && previous?.lastSet.weightLbs !== undefined
-                ? String(previous.lastSet.weightLbs)
+              logged?.weightLbs !== null && logged?.weightLbs !== undefined
+                ? String(logged.weightLbs)
                 : set.weightLbs === null
                   ? ""
                   : String(set.weightLbs),
             durationMin:
-              previous?.lastSet.durationSeconds !== null && previous?.lastSet.durationSeconds !== undefined
-                ? String(Math.round((previous.lastSet.durationSeconds / 60) * 10) / 10)
+              logged?.durationSeconds !== null && logged?.durationSeconds !== undefined
+                ? String(Math.round((logged.durationSeconds / 60) * 10) / 10)
                 : set.durationSeconds === null
                   ? ""
                   : String(Math.round((set.durationSeconds / 60) * 10) / 10),
             distanceMiles:
-              previous?.lastSet.distanceMiles !== null && previous?.lastSet.distanceMiles !== undefined
-                ? String(previous.lastSet.distanceMiles)
+              logged?.distanceMiles !== null && logged?.distanceMiles !== undefined
+                ? String(logged.distanceMiles)
                 : set.distanceMiles === null
                   ? ""
                   : String(set.distanceMiles),
-          }),
-        ),
+          });
+        }),
       };
     }),
   };
@@ -226,11 +251,38 @@ export function hydrateSplitDay(options: {
   useLast: boolean;
   local: DraftWorkout | null;
   server: Workout | null;
+  workouts?: Workout[];
+  sessionDate?: string;
 }): DraftWorkout {
-  const base =
-    options.local ??
-    draftFromSplitDay(options.split, options.dayId, options.recent, options.useLast);
-  if (!options.server) return base;
+  const day = options.split.days.find((item) => item.id === options.dayId) ?? options.split.days[0];
+  const localMatchesDay =
+    options.local &&
+    day &&
+    namesMatch(options.local.title, day.name) &&
+    (!options.sessionDate || options.local.workoutDate === options.sessionDate);
+  const base = localMatchesDay
+    ? options.local!
+    : draftFromSplitDay(
+        options.split,
+        options.dayId,
+        options.recent,
+        options.useLast,
+        options.workouts ?? [],
+      );
+  const serverMatchesDay =
+    options.server &&
+    day &&
+    namesMatch(options.server.title, day.name) &&
+    (!options.sessionDate || options.server.workoutDate === options.sessionDate);
+  if (!options.server || !serverMatchesDay) {
+    return {
+      ...base,
+      exercises: base.exercises.map((exercise) => ({
+        ...exercise,
+        sets: exercise.sets.map((set) => ({ ...set, completed: Boolean(localMatchesDay && set.completed) })),
+      })),
+    };
+  }
 
   const serverByName = new Map(
     options.server.exercises.map((exercise) => [exercise.name.trim().toLowerCase(), exercise]),
@@ -271,6 +323,7 @@ export function draftFromWorkout(workout: Workout, asNew = false): DraftWorkout 
       key: uid(),
       name: exercise.name,
       kind: exercise.kind,
+      muscleGroup: exercise.muscleGroup ?? null,
       libraryOpen: false,
       libraryQuery: "",
       sets: exercise.sets.map((set) =>

@@ -293,7 +293,7 @@ textarea {
 }
 
 .exercise-name-input {
-  font-size: 1.05rem;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.03em;
 }
@@ -485,10 +485,11 @@ textarea {
 
 .stepper input {
   text-align: center;
-  font-size: 1.05rem;
+  font-size: 16px;
   font-weight: 700;
   padding: 8px 4px;
   min-height: 44px;
+  scroll-margin-bottom: 120px;
 }
 
 .actions {
@@ -1136,8 +1137,9 @@ textarea {
 .split-mini-stepper input {
   min-height: 32px;
   padding: 4px 2px;
-  font-size: 0.95rem;
+  font-size: 16px;
   border-radius: 8px;
+  scroll-margin-bottom: 120px;
 }
 
 .split-set-remove {
@@ -1771,8 +1773,11 @@ textarea {
 }
 
 .rest-pill.done {
-  border-color: rgba(34, 197, 94, 0.45);
-  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(10, 11, 14, 0.28);
+  box-shadow: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .rest-label {
@@ -1819,6 +1824,29 @@ textarea {
   color: var(--success);
   font-size: 0.95rem;
   padding: 0 8px;
+}
+
+.muscle-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.muscle-pick-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.muscle-pick-btn.on {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .rest-presets {
