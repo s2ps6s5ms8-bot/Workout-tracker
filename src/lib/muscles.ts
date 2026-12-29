@@ -10,7 +10,7 @@ export const MUSCLE_GROUPS = [
   "Core",
 ] as const;
 
-export type MuscleGroup = (typeof MUSCLE_GROUPS)[number] | "Other / Cardio" | "Other";
+export type MuscleGroup = (typeof MUSCLE_GROUPS)[number] | "Other / Cardio";
 
 export const PICKABLE_MUSCLE_GROUPS = [...MUSCLE_GROUPS, "Other / Cardio"] as const;
 
@@ -233,11 +233,51 @@ function flyGroup(loose: string): MuscleGroup | null {
 }
 
 export function isMuscleGroup(value: string | null | undefined): value is MuscleGroup {
-  return (
-    value === "Other" ||
-    value === "Other / Cardio" ||
-    (MUSCLE_GROUPS as readonly string[]).includes(value ?? "")
-  );
+  return value === "Other / Cardio" || (MUSCLE_GROUPS as readonly string[]).includes(value ?? "");
+}
+
+const DAY_MUSCLE_RULES: { muscles: MuscleGroup[]; pattern: RegExp }[] = [
+  { muscles: ["Chest", "Back"], pattern: /\bchest\b.*\bback\b|\bback\b.*\bchest\b/ },
+  { muscles: ["Chest", "Shoulders", "Triceps"], pattern: /\bpush\b/ },
+  { muscles: ["Back", "Biceps"], pattern: /\bpull\b/ },
+  { muscles: ["Chest", "Back", "Shoulders", "Biceps", "Triceps"], pattern: /\bupper\b/ },
+  { muscles: ["Legs"], pattern: /\b(legs?|lower)\b/ },
+  { muscles: ["Biceps", "Triceps"], pattern: /\barms?\b/ },
+  { muscles: ["Chest"], pattern: /\b(chest|pecs?)\b/ },
+  { muscles: ["Back"], pattern: /\bback\b/ },
+  { muscles: ["Shoulders"], pattern: /\b(shoulders?|delts?)\b/ },
+  { muscles: ["Biceps"], pattern: /\bbiceps?\b/ },
+  { muscles: ["Triceps"], pattern: /\btriceps?\b/ },
+  { muscles: ["Core"], pattern: /\b(core|abs?)\b/ },
+  { muscles: ["Other / Cardio"], pattern: /\bcardio\b/ },
+  { muscles: [...MUSCLE_GROUPS], pattern: /\bfull body\b/ },
+];
+
+export function musclesForDayName(dayName: string | null | undefined): MuscleGroup[] {
+  const loose = keywordKey(dayName ?? "");
+  if (!loose) return [];
+  for (const rule of DAY_MUSCLE_RULES) {
+    if (rule.pattern.test(loose)) return rule.muscles;
+  }
+  return [];
+}
+
+export function muscleChoicesForDay(dayName: string | null | undefined): MuscleGroup[] {
+  const dayMuscles = musclesForDayName(dayName);
+  return dayMuscles.length > 0 ? dayMuscles : [...PICKABLE_MUSCLE_GROUPS];
+}
+
+export function inferredMuscleForDay(
+  name: string,
+  kind: string | undefined,
+  remembered: string | null | undefined,
+  dayName: string | null | undefined,
+): MuscleGroup | null {
+  const classified = classifyMuscle(name, kind, remembered);
+  if (classified) return classified;
+  const dayMuscles = musclesForDayName(dayName);
+  if (dayMuscles.length === 1) return dayMuscles[0];
+  return null;
 }
 
 export function classifyMuscle(
@@ -245,7 +285,7 @@ export function classifyMuscle(
   kind?: string,
   remembered?: string | null,
 ): MuscleGroup | null {
-  if (isMuscleGroup(remembered) && remembered !== "Other") return remembered;
+  if (isMuscleGroup(remembered)) return remembered;
   const key = normalizeName(name).toLowerCase();
   if (!key) return kind === "cardio" ? "Other / Cardio" : null;
   if (LIBRARY_MUSCLES[key]) return LIBRARY_MUSCLES[key];
@@ -273,10 +313,49 @@ export function classifyMuscle(
   return null;
 }
 
-export function muscleGroupFor(name: string, kind?: string, remembered?: string | null): MuscleGroup {
-  return classifyMuscle(name, kind, remembered) ?? (kind === "cardio" ? "Other / Cardio" : "Other");
+export function muscleGroupFor(
+  name: string,
+  kind?: string,
+  remembered?: string | null,
+  dayName?: string | null,
+): MuscleGroup | null {
+  return inferredMuscleForDay(name, kind, remembered, dayName) ?? (kind === "cardio" ? "Other / Cardio" : null);
 }
 
-export function needsMuscleChoice(name: string, kind?: string, remembered?: string | null): boolean {
-  return Boolean(normalizeName(name)) && classifyMuscle(name, kind, remembered) === null;
+export function stampSplitMuscles<T extends { name: string; days: { name: string; exercises: { name: string; kind: string; muscleGroup?: string | null }[] }[] }>(
+  split: T,
+): T {
+  return {
+    ...split,
+    days: split.days.map((day) => ({
+      ...day,
+      exercises: day.exercises.map((exercise) => ({
+        ...exercise,
+        muscleGroup:
+          stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, day.name) ??
+          exercise.muscleGroup ??
+          null,
+      })),
+    })),
+  };
+}
+
+export function stampMuscleGroup(
+  name: string,
+  kind: string | undefined,
+  remembered: string | null | undefined,
+  dayName: string | null | undefined,
+): string | null {
+  return inferredMuscleForDay(name, kind, remembered, dayName);
+}
+
+export function needsMuscleChoice(
+  name: string,
+  kind?: string,
+  remembered?: string | null,
+  dayName?: string | null,
+): boolean {
+  if (!normalizeName(name)) return false;
+  if (classifyMuscle(name, kind, remembered)) return false;
+  return musclesForDayName(dayName).length !== 1;
 }

@@ -1,6 +1,7 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { createSplit, listSplits } from "@/lib/splits";
+import { stampSplitMuscles } from "@/lib/muscles";
 import { parseSplitInput } from "@/lib/validate";
 
 export const runtime = "nodejs";
@@ -25,8 +26,9 @@ export async function POST(request: Request) {
   const parsed = parseSplitInput(body);
   if ("error" in parsed) return error(parsed.error, 400);
   const owner = ownerKey(identity);
-  const split = await createSplit(owner, parsed, true);
-  for (const day of parsed.days) {
+  const stamped = stampSplitMuscles(parsed);
+  const split = await createSplit(owner, stamped, true);
+  for (const day of stamped.days) {
     await rememberWorkoutNames(owner, {
       title: day.name,
       workoutDate: "2000-01-01",

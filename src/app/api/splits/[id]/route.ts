@@ -7,6 +7,7 @@ import {
   updateSplit,
   updateSplitWeekdays,
 } from "@/lib/splits";
+import { stampSplitMuscles } from "@/lib/muscles";
 import { parseSplitInput } from "@/lib/validate";
 import { normalizeWeekdays } from "@/lib/weekdays";
 
@@ -43,9 +44,10 @@ export async function PUT(request: Request, context: RouteContext) {
   const parsed = parseSplitInput(body);
   if ("error" in parsed) return error(parsed.error, 400);
   const owner = ownerKey(identity);
-  const split = await updateSplit(owner, id, parsed);
+  const stamped = stampSplitMuscles(parsed);
+  const split = await updateSplit(owner, id, stamped);
   if (!split) return error("Split not found.", 404);
-  for (const day of parsed.days) {
+  for (const day of stamped.days) {
     await rememberWorkoutNames(owner, {
       title: day.name,
       workoutDate: "2000-01-01",
