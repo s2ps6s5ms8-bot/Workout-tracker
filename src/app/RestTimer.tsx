@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const REST_KEY = "trainz.restSeconds";
+const NOTICE_KEY = "trainz.restNotice";
 const DEFAULT_REST = 120;
 const PRESETS = [60, 90, 120, 180];
 
@@ -20,10 +21,57 @@ function formatRest(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+function urlBase64ToUint8Array(base64: string): BufferSource {
+  const padding = "=".repeat((4 - (base64.length % 4)) % 4);
+  const raw = atob((base64 + padding).replace(/-/g, "+").replace(/_/g, "/"));
+  const output = new Uint8Array(raw.length);
+  for (let index = 0; index < raw.length; index += 1) output[index] = raw.charCodeAt(index);
+  return output.buffer;
+}
+
+async function subscribeForRestPush(): Promise<boolean> {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return false;
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") return false;
+  const registration = await navigator.serviceWorker.register("/sw.js");
+  await navigator.serviceWorker.ready;
+  const vapid = await fetch("/api/push/vapid", { cache: "no-store" });
+  if (!vapid.ok) return false;
+  const { publicKey } = (await vapid.json()) as { publicKey: string };
+  const existing = await registration.pushManager.getSubscription();
+  const subscription =
+    existing ??
+    (await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(publicKey),
+    }));
+  const saved = await fetch("/api/push/subscribe", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(subscription.toJSON()),
+  });
+  return saved.ok;
+}
+
+async function scheduleRestPush(endsAt: number): Promise<void> {
+  if (typeof window === "undefined" || Notification.permission !== "granted") return;
+  await fetch("/api/rest-push", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ endsAt: new Date(endsAt).toISOString() }),
+  }).catch(() => undefined);
+}
+
+async function cancelRestPush(): Promise<void> {
+  if (typeof window === "undefined") return;
+  await fetch("/api/rest-push", { method: "DELETE" }).catch(() => undefined);
+}
+
 export function RestTimer({ startNonce }: { startNonce: number }) {
   const [visible, setVisible] = useState(false);
   const [done, setDone] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [noticeOpen, setNoticeOpen] = useState(false);
   const [restSeconds, setRestSeconds] = useState(DEFAULT_REST);
   const [remainingMs, setRemainingMs] = useState(DEFAULT_REST * 1000);
   const [durationMs, setDurationMs] = useState(DEFAULT_REST * 1000);
@@ -41,6 +89,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
     setVisible(false);
     setDone(false);
     setPresetsOpen(false);
+    void cancelRestPush();
   }
 
   function begin(seconds: number) {
@@ -53,6 +102,15 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
     setDone(false);
     setPresetsOpen(false);
     setVisible(true);
+    void scheduleRestPush(endTimeRef.current);
+    try {
+      const decided = window.localStorage.getItem(NOTICE_KEY);
+      if (!decided && "Notification" in window && Notification.permission === "default") {
+        setNoticeOpen(true);
+      }
+    } catch {
+      // The prompt can stay closed if storage is unavailable.
+    }
   }
 
   function markDone() {
@@ -70,6 +128,12 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
 
   useEffect(() => {
     setRestSeconds(readRestSeconds());
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+    if ("Notification" in window && Notification.permission === "granted") {
+      void subscribeForRestPush().catch(() => undefined);
+    }
   }, []);
 
   useEffect(() => {
@@ -105,8 +169,6 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
 
   useEffect(() => () => clearDoneTimer(), []);
 
-  if (!visible) return null;
-
   const progress = durationMs <= 0 ? 0 : Math.max(0, Math.min(1, remainingMs / durationMs));
 
   function nudge(deltaSeconds: number) {
@@ -119,6 +181,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
       return;
     }
     setRemainingMs(left);
+    void scheduleRestPush(nextEnd);
   }
 
   function choosePreset(seconds: number) {
@@ -127,66 +190,101 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
     begin(seconds);
   }
 
+  async function allowNotices() {
+    try {
+      window.localStorage.setItem(NOTICE_KEY, "asked");
+    } catch {
+      // Permission can still be requested if storage fails.
+    }
+    setNoticeOpen(false);
+    const ok = await subscribeForRestPush().catch(() => false);
+    if (ok) void scheduleRestPush(endTimeRef.current);
+  }
+
+  function declineNotices() {
+    try {
+      window.localStorage.setItem(NOTICE_KEY, "declined");
+    } catch {
+      // Declining still closes the prompt.
+    }
+    setNoticeOpen(false);
+  }
+
+  if (!visible && !noticeOpen) return null;
+
   return (
     <div className="rest-timer-layer">
-      <div
-        className={`rest-pill${done ? " done" : ""}`}
-        role="status"
-        aria-live="polite"
-        onClick={() => {
-          if (done) hide();
-        }}
-      >
-        {done ? (
-          <strong className="rest-done">Rest done</strong>
-        ) : (
-          <>
-            <span className="rest-label">Rest</span>
-            <button
-              type="button"
-              className="rest-nudge"
-              aria-label="Subtract 15 seconds"
-              onClick={() => nudge(-15)}
-            >
-              -15s
-            </button>
-            <button
-              type="button"
-              className="rest-time"
-              aria-label="Choose rest duration"
-              onClick={() => setPresetsOpen((open) => !open)}
-            >
-              {formatRest(remainingMs / 1000)}
-            </button>
-            <button
-              type="button"
-              className="rest-nudge"
-              aria-label="Add 15 seconds"
-              onClick={() => nudge(15)}
-            >
-              +15s
-            </button>
-          </>
-        )}
-        <button type="button" className="rest-dismiss" aria-label="Dismiss rest timer" onClick={hide}>
-          ✕
-        </button>
-        {presetsOpen && !done ? (
-          <div className="rest-presets" role="listbox" aria-label="Rest duration">
-            {PRESETS.map((seconds) => (
+      {noticeOpen ? (
+        <div className="rest-notice" role="dialog" aria-label="Rest notifications">
+          <span>Notify when rest ends?</span>
+          <button type="button" className="chip" onClick={() => void allowNotices()}>
+            Allow
+          </button>
+          <button type="button" className="text-btn" onClick={declineNotices}>
+            No
+          </button>
+        </div>
+      ) : null}
+      {visible ? (
+        <div
+          className={`rest-pill${done ? " done" : ""}`}
+          role="status"
+          aria-live="polite"
+          onClick={() => {
+            if (done) hide();
+          }}
+        >
+          {done ? (
+            <strong className="rest-done">Rest done</strong>
+          ) : (
+            <>
+              <span className="rest-label">Rest</span>
               <button
-                key={seconds}
                 type="button"
-                className={`rest-preset${seconds === restSeconds ? " on" : ""}`}
-                onClick={() => choosePreset(seconds)}
+                className="rest-nudge"
+                aria-label="Subtract 15 seconds"
+                onClick={() => nudge(-15)}
               >
-                {formatRest(seconds)}
+                -15s
               </button>
-            ))}
-          </div>
-        ) : null}
-        <span className="rest-progress" style={{ width: `${done ? 100 : progress * 100}%` }} />
-      </div>
+              <button
+                type="button"
+                className="rest-time"
+                aria-label="Choose rest duration"
+                onClick={() => setPresetsOpen((open) => !open)}
+              >
+                {formatRest(remainingMs / 1000)}
+              </button>
+              <button
+                type="button"
+                className="rest-nudge"
+                aria-label="Add 15 seconds"
+                onClick={() => nudge(15)}
+              >
+                +15s
+              </button>
+            </>
+          )}
+          <button type="button" className="rest-dismiss" aria-label="Dismiss rest timer" onClick={hide}>
+            ✕
+          </button>
+          {presetsOpen && !done ? (
+            <div className="rest-presets" role="listbox" aria-label="Rest duration">
+              {PRESETS.map((seconds) => (
+                <button
+                  key={seconds}
+                  type="button"
+                  className={`rest-preset${seconds === restSeconds ? " on" : ""}`}
+                  onClick={() => choosePreset(seconds)}
+                >
+                  {formatRest(seconds)}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <span className="rest-progress" style={{ width: `${done ? 100 : progress * 100}%` }} />
+        </div>
+      ) : null}
     </div>
   );
 }

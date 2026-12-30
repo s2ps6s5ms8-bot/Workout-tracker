@@ -564,6 +564,23 @@ textarea {
   transition: none;
 }
 
+.nav-mini {
+  pointer-events: auto;
+  position: relative;
+  min-height: 36px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  background: rgba(20, 22, 28, 0.92);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.34);
+}
+
+.nav.minimized {
+  padding-bottom: calc(8px + var(--safe-bottom));
+}
+
 .nav-btn {
   position: relative;
   z-index: 1;
@@ -1430,6 +1447,79 @@ textarea {
   border-radius: 14px;
 }
 
+.week-recap-entry {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+
+.recap-new,
+.pr-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.recap-new {
+  background: var(--danger);
+  color: #fff;
+}
+
+.pr-badge {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.week-recap-block li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.recap-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.recap-page-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.recap-page-head span {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.trend-line {
+  display: block;
+  width: 100%;
+  height: 44px;
+  margin-top: 4px;
+}
+
+.rest-notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(20, 22, 28, 0.94);
+  color: var(--ink);
+  font-size: 0.82rem;
+}
+
 .week-recap-head {
   display: flex;
   align-items: baseline;
@@ -1751,6 +1841,9 @@ textarea {
   left: 0;
   right: 0;
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
   justify-content: center;
   z-index: 30;
   pointer-events: none;

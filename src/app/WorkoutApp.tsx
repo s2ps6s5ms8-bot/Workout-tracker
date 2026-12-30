@@ -127,6 +127,7 @@ export function WorkoutApp() {
   const [showOtherWorkouts, setShowOtherWorkouts] = useState(false);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
+  const [navMinimized, setNavMinimized] = useState(false);
   const [viewer, setViewer] = useState("You");
   const [draft, setDraft] = useState<DraftWorkout>(blankDraft);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -206,17 +207,40 @@ export function WorkoutApp() {
   }, []);
 
   const recapWeek = progress?.weeklyRecap?.ready ? progress.weeklyRecap.weekStart : null;
-  const progressNotice = Boolean(recapWeek && seenRecapWeek !== recapWeek && tab !== "progress");
+  const recapNew = Boolean(recapWeek && seenRecapWeek !== recapWeek);
+  const progressNotice = Boolean(recapNew && tab !== "progress");
 
-  useEffect(() => {
-    if (tab !== "progress" || !recapWeek) return;
+  function markRecapViewed() {
+    if (!recapWeek) return;
     setSeenRecapWeek(recapWeek);
     try {
       window.localStorage.setItem("trainz.weeklyRecapSeen", recapWeek);
     } catch {
       // The notice can stay in memory if storage is unavailable.
     }
-  }, [tab, recapWeek]);
+  }
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    function onScroll() {
+      const y = window.scrollY;
+      if (y > lastY + 8 && y > 24) setNavMinimized(true);
+      else if (y < lastY - 8) setNavMinimized(false);
+      lastY = y;
+    }
+    function onClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const toggle = target.closest("[aria-expanded]");
+      if (toggle?.getAttribute("aria-expanded") === "false") setNavMinimized(true);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
 
   const titleChoices = useMemo(() => {
     const saved = (library?.savedTitles ?? []).slice(0, 6);
@@ -766,8 +790,11 @@ export function WorkoutApp() {
           tab={tab}
           logLabel={draft.id ? "Edit" : "Log"}
           progressNotice={progressNotice}
+          minimized={navMinimized}
+          onExpand={() => setNavMinimized(false)}
           onChange={(next) => {
             setTab(next);
+            setNavMinimized(false);
             setMessage(null);
             setError(null);
           }}
@@ -946,6 +973,8 @@ export function WorkoutApp() {
           <ProgressPanel
             progress={progress}
             workouts={workouts}
+            recapNew={recapNew}
+            onRecapViewed={markRecapViewed}
             formatDate={formatDate}
             formatSet={formatHistorySet}
             onEdit={(workout) => {
