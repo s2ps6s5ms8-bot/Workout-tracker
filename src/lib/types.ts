@@ -44,7 +44,9 @@ export type Workout = {
 export type RecentExercise = {
   name: string;
   kind: ExerciseKind;
+  muscleGroup?: string | null;
   lastSet: SetInput;
+  lastSets?: SetInput[];
 };
 
 export type LibraryExerciseOption = {
@@ -91,9 +93,23 @@ export type MuscleGroupProgress = {
   exercises: ExerciseProgress[];
 };
 
+export type WeeklyRecapLine = {
+  text: string;
+  pr: boolean;
+};
+
 export type WeeklyRecapMuscle = {
   name: string;
   note: string;
+  status: ProgressStatus;
+};
+
+export type WeeklyRecapLift = {
+  name: string;
+  muscle: string;
+  text: string;
+  status: ProgressStatus;
+  pr: boolean;
 };
 
 export type WeeklyRecap = {
@@ -105,10 +121,12 @@ export type WeeklyRecap = {
   windowNote: string | null;
   overall: string;
   comparisonNote: string | null;
-  keepDoing: string[];
-  workOn: string[];
+  keepDoing: WeeklyRecapLine[];
+  workOn: WeeklyRecapLine[];
   records: string[];
   muscles: WeeklyRecapMuscle[];
+  lifts: WeeklyRecapLift[];
+  tips: string[];
 };
 
 export type ProgressSummary = {

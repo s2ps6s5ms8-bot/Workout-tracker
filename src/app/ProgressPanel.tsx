@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import type { ExerciseProgress, ProgressStatus, ProgressSummary, Workout } from "@/lib/types";
+import type {
+  ExerciseProgress,
+  ProgressStatus,
+  ProgressSummary,
+  WeeklyRecap,
+  WeeklyRecapLine,
+  Workout,
+} from "@/lib/types";
 
 function formatChange(changePct: number | null, status: ProgressStatus): string {
   if (status === "none" || changePct === null) return "—";
@@ -34,24 +41,123 @@ function formatBest(exercise: ExerciseProgress): string {
   return "Best: —";
 }
 
-function MiniBars({ history }: { history: { date: string; value: number }[] }) {
+function lineColor(status: ProgressStatus): string {
+  if (status === "progressing") return "#22C55E";
+  if (status === "declining") return "#EF4444";
+  return "#94A0B8";
+}
+
+function TrendLine({ history, status }: { history: { date: string; value: number }[]; status: ProgressStatus }) {
   if (history.length === 0) return null;
+  const width = 280;
+  const height = 44;
+  const pad = 4;
   const values = history.map((point) => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const span = Math.max(max - min, max * 0.04, 0.01);
+  const span = Math.max(max - min, 1);
+  const points = history.map((point, index) => {
+    const x = history.length === 1 ? width / 2 : pad + (index / (history.length - 1)) * (width - pad * 2);
+    const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
   return (
-    <div className="bars" aria-hidden="true">
-      {history.map((point) => {
-        const height = min === max ? 68 : 28 + ((point.value - min) / span) * 72;
-        return (
-          <div
-            key={`${point.date}-${point.value}`}
-            className="bar"
-            style={{ height: `${height}%` }}
-          />
-        );
-      })}
+    <svg className="trend-line" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Session trend">
+      <polyline
+        fill="none"
+        stroke={lineColor(status)}
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        points={points.join(" ")}
+      />
+    </svg>
+  );
+}
+
+function RecapLines({ items }: { items: WeeklyRecapLine[] }) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={item.text}>
+          <span>{item.text}</span>
+          {item.pr ? <span className="pr-badge">PR</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void }) {
+  const progressing = recap.lifts.filter((lift) => lift.status === "progressing");
+  const declining = recap.lifts.filter((lift) => lift.status === "declining");
+  const held = recap.lifts.filter((lift) => lift.status === "plateaued");
+  return (
+    <div className="recap-page" role="dialog" aria-label="Weekly recap">
+      <div className="recap-page-head">
+        <button type="button" className="text-btn" onClick={onClose}>
+          Back
+        </button>
+        <strong>Weekly recap</strong>
+        <span>{recap.windowNote}</span>
+      </div>
+      <p className="week-recap-overall">{recap.overall}</p>
+      {recap.comparisonNote ? <p className="week-recap-note">{recap.comparisonNote}</p> : null}
+
+      <div className="week-recap-block">
+        <span>Muscles</span>
+        <ul>
+          {recap.muscles.map((muscle) => (
+            <li key={muscle.name}>
+              <span>
+                {muscle.name} · {muscle.note}
+              </span>
+              <span className={`status-pill ${muscle.status}`}>{statusLabel(muscle.status)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {progressing.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Progressing</span>
+          <RecapLines items={progressing.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
+        </div>
+      ) : null}
+      {declining.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Declining</span>
+          <RecapLines items={declining.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
+        </div>
+      ) : null}
+      {held.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Same</span>
+          <RecapLines items={held.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
+        </div>
+      ) : null}
+      {recap.keepDoing.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Working</span>
+          <RecapLines items={recap.keepDoing} />
+        </div>
+      ) : null}
+      {recap.workOn.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Not working</span>
+          <RecapLines items={recap.workOn} />
+        </div>
+      ) : null}
+      {recap.tips.length > 0 ? (
+        <div className="week-recap-block">
+          <span>Tips</span>
+          <ul>
+            {recap.tips.map((tip) => (
+              <li key={tip}>{tip}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -59,6 +165,8 @@ function MiniBars({ history }: { history: { date: string; value: number }[] }) {
 export function ProgressPanel({
   progress,
   workouts,
+  recapNew = false,
+  onRecapViewed,
   formatDate,
   formatSet,
   onEdit,
@@ -67,6 +175,8 @@ export function ProgressPanel({
 }: {
   progress: ProgressSummary | null;
   workouts: Workout[];
+  recapNew?: boolean;
+  onRecapViewed?: () => void;
   formatDate: (iso: string) => string;
   formatSet: (
     kind: Workout["exercises"][number]["kind"],
@@ -78,49 +188,47 @@ export function ProgressPanel({
 }) {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [pastOpen, setPastOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
   const groups = progress?.muscleGroups ?? [];
   const recap = progress?.weeklyRecap ?? null;
+
+  if (recapOpen && recap?.ready) {
+    return <RecapPage recap={recap} onClose={() => setRecapOpen(false)} />;
+  }
 
   return (
     <section className="stack">
       {recap ? (
-        <article className="week-recap">
+        <button
+          type="button"
+          className="week-recap week-recap-entry"
+          onClick={() => {
+            if (!recap.ready) return;
+            setRecapOpen(true);
+            onRecapViewed?.();
+          }}
+        >
           <div className="week-recap-head">
-            <strong>{recap.headline}</strong>
+            <strong>
+              {recap.headline}
+              {recapNew ? <span className="recap-new">New</span> : null}
+            </strong>
             {recap.windowNote ? <span>{recap.windowNote}</span> : recap.weekLabel ? <span>{recap.weekLabel}</span> : null}
           </div>
           <p className="week-recap-overall">{recap.overall}</p>
           {recap.keepDoing.length > 0 ? (
             <div className="week-recap-block">
               <span>Keep doing</span>
-              <ul>
-                {recap.keepDoing.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+              <RecapLines items={recap.keepDoing} />
             </div>
           ) : null}
           {recap.workOn.length > 0 ? (
             <div className="week-recap-block">
               <span>Work on</span>
-              <ul>
-                {recap.workOn.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
+              <RecapLines items={recap.workOn} />
             </div>
           ) : null}
-          {recap.records.length > 0 ? (
-            <div className="week-recap-block">
-              <span>PRs</span>
-              <ul>
-                {recap.records.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </article>
+        </button>
       ) : null}
 
       <div className="progress-section-head">
@@ -166,7 +274,7 @@ export function ProgressPanel({
                           </span>
                         </div>
                         <p className="meta">{formatBest(exercise)}</p>
-                        <MiniBars history={exercise.history} />
+                        <TrendLine history={exercise.history} status={exercise.status} />
                       </div>
                     ))
                   )}

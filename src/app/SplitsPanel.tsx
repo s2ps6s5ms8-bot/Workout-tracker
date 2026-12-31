@@ -542,12 +542,34 @@ export function SplitsPanel({
                     onChange={(event) => {
                       const name = event.target.value;
                       const match = findLibraryExercise(name);
-                      const group = inferredMuscleForDay(name, match?.kind ?? exercise.kind, null, day.name);
+                      const recent = (library?.recent ?? []).find(
+                        (item) => item.name.trim().toLowerCase() === name.trim().toLowerCase(),
+                      );
+                      const group = inferredMuscleForDay(
+                        name,
+                        match?.kind ?? recent?.kind ?? exercise.kind,
+                        recent?.muscleGroup ?? null,
+                        day.name,
+                      );
                       updateDraftExercise(day.key, exercise.key, (entry) => ({
                         ...entry,
                         name,
-                        kind: match?.kind ?? (group === "Other / Cardio" ? "cardio" : entry.kind),
+                        kind: match?.kind ?? recent?.kind ?? (group === "Other / Cardio" ? "cardio" : entry.kind),
                         muscleGroup: group,
+                        sets:
+                          recent?.lastSets && recent.lastSets.length > 0
+                            ? recent.lastSets.map((set) =>
+                                emptySet({
+                                  reps: set.reps === null ? "" : String(set.reps),
+                                  weightLbs: set.weightLbs === null ? "" : String(set.weightLbs),
+                                  durationMin:
+                                    set.durationSeconds === null
+                                      ? ""
+                                      : String(Math.round((set.durationSeconds / 60) * 10) / 10),
+                                  distanceMiles: set.distanceMiles === null ? "" : String(set.distanceMiles),
+                                }),
+                              )
+                            : entry.sets,
                       }));
                     }}
                   />
@@ -945,13 +967,29 @@ export function SplitsPanel({
   }
 
   function openBuilder(next: DraftSplit, expandFirstDay = false) {
+    const stamped = {
+      ...next,
+      days: next.days.map((day) => ({
+        ...day,
+        exercises: day.exercises.map((exercise) => ({
+          ...exercise,
+          muscleGroup: inferredMuscleForDay(exercise.name, exercise.kind, exercise.muscleGroup, day.name),
+        })),
+      })),
+    };
     setNewSplitOpen(false);
-    setOpenDayKey(expandFirstDay ? next.days[0]?.key ?? null : null);
+    setOpenDayKey(expandFirstDay ? stamped.days[0]?.key ?? null : null);
     setOpenExerciseKey(null);
-    skipSplitSave.current = Boolean(next.id);
+    const muscleChanged = stamped.days.some((day, dayIndex) =>
+      day.exercises.some(
+        (exercise, exerciseIndex) =>
+          (exercise.muscleGroup ?? null) !== (next.days[dayIndex]?.exercises[exerciseIndex]?.muscleGroup ?? null),
+      ),
+    );
+    skipSplitSave.current = Boolean(stamped.id) && !muscleChanged;
     setEditSaveStatus(null);
-    lastGoodDraft.current = next;
-    setDraft(next);
+    lastGoodDraft.current = stamped;
+    setDraft(stamped);
   }
 
   function exerciseSummary(exercise: DraftExercise) {

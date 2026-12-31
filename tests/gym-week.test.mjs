@@ -26,6 +26,8 @@ register(
 const { classifyMuscle, muscleGroupFor, musclesForDayName, inferredMuscleForDay, needsMuscleChoice } = await import("../src/lib/muscles.ts");
 const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts");
 const { dateForWeekday } = await import("../src/lib/dates.ts");
+const { compareTopSets, activeSplitExerciseNames } = await import("../src/lib/progression.ts");
+const { buildWeeklyRecap } = await import("../src/lib/weekly-recap.ts");
 
 test("side delt flies classify as Shoulders, not Cardio", () => {
   assert.equal(classifyMuscle("side delt flies", "strength"), "Shoulders");
@@ -42,6 +44,7 @@ test("unrecognized split exercises inherit a single-muscle day", () => {
   assert.deepEqual(musclesForDayName("Leg"), ["Legs"]);
   assert.equal(inferredMuscleForDay("cable thing", "strength", null, "Chest"), "Chest");
   assert.equal(inferredMuscleForDay("cable thing", "strength", null, "Leg"), "Legs");
+  assert.equal(inferredMuscleForDay("cable thing", "strength", "Back", "Leg"), "Legs");
   assert.equal(needsMuscleChoice("cable thing", "strength", null, "Chest"), false);
 });
 
@@ -248,3 +251,155 @@ test("Friday's view of the same leg day does not inherit today's checks", () => 
   assert.equal(friday.exercises[0].sets[0].weightLbs, "225");
   assert.equal(friday.exercises[0].sets[0].reps, "5");
 });
+
+test("checks stay on the logged day for every muscle day", () => {
+  const muscles = [
+    ["Chest", "Bench Press"],
+    ["Back", "Barbell Row"],
+    ["Leg", "Squat"],
+    ["Shoulders", "Overhead Press"],
+    ["Biceps", "Barbell Curl"],
+    ["Triceps", "Pushdown"],
+    ["Core", "Plank"],
+  ];
+  for (const [dayName, lift] of muscles) {
+    const split = {
+      id: "split",
+      name: "Split",
+      isActive: true,
+      createdAt: "",
+      updatedAt: "",
+      days: [
+        {
+          id: dayName,
+          name: dayName,
+          weekdays: [2, 5],
+          exercises: [
+            {
+              id: "ex",
+              name: lift,
+              kind: "strength",
+              sets: [{ id: "a", reps: 8, weightLbs: 100, durationSeconds: null, distanceMiles: null }],
+            },
+          ],
+        },
+      ],
+    };
+    const logged = {
+      id: "w",
+      title: dayName,
+      workoutDate: "2026-12-29",
+      notes: "",
+      createdAt: "",
+      updatedAt: "",
+      exercises: [
+        {
+          id: "e",
+          name: lift,
+          kind: "strength",
+          sets: [{ id: "s", reps: 8, weightLbs: 110, durationSeconds: null, distanceMiles: null }],
+        },
+      ],
+    };
+    const friday = hydrateSplitDay({
+      split,
+      dayId: dayName,
+      recent: [],
+      useLast: true,
+      local: null,
+      server: logged,
+      workouts: [logged],
+      sessionDate: dateForWeekday("2026-12-29", 5),
+    });
+    assert.equal(friday.exercises[0].sets.filter((set) => set.completed).length, 0, dayName);
+    assert.equal(friday.exercises[0].sets[0].weightLbs, "110", dayName);
+  }
+});
+
+test("heavier top set counts as progress even with fewer reps", () => {
+  const heavier = compareTopSets(
+    "strength",
+    { weightLbs: 225, reps: 3, durationSeconds: null, distanceMiles: null },
+    { weightLbs: 185, reps: 5, durationSeconds: null, distanceMiles: null },
+  );
+  assert.equal(heavier?.direction, "progress");
+  assert.ok((heavier?.changePct ?? 0) > 0);
+
+  const moreReps = compareTopSets(
+    "strength",
+    { weightLbs: 160, reps: 9, durationSeconds: null, distanceMiles: null },
+    { weightLbs: 160, reps: 8, durationSeconds: null, distanceMiles: null },
+  );
+  assert.equal(moreReps?.direction, "progress");
+
+  const fewerReps = compareTopSets(
+    "strength",
+    { weightLbs: 160, reps: 6, durationSeconds: null, distanceMiles: null },
+    { weightLbs: 160, reps: 8, durationSeconds: null, distanceMiles: null },
+  );
+  assert.equal(fewerReps?.direction, "decline");
+
+  const held = compareTopSets(
+    "strength",
+    { weightLbs: 160, reps: 8, durationSeconds: null, distanceMiles: null },
+    { weightLbs: 160, reps: 8, durationSeconds: null, distanceMiles: null },
+  );
+  assert.equal(held?.direction, "plateau");
+  assert.equal(held?.changePct, 0);
+
+  const lighterButStronger = compareTopSets(
+    "strength",
+    { weightLbs: 135, reps: 12, durationSeconds: null, distanceMiles: null },
+    { weightLbs: 155, reps: 5, durationSeconds: null, distanceMiles: null },
+  );
+  assert.equal(lighterButStronger?.direction, "progress");
+});
+
+test("weekly recap lists a held lift and a drop under work on", () => {
+  const workouts = [
+    workoutOn("2026-12-16", "Chest", "Bench Press", 145, 8),
+    workoutOn("2026-12-18", "Arms", "Preacher Curl", 45, 10),
+    workoutOn("2026-12-22", "Chest", "Bench Press", 160, 8),
+    workoutOn("2026-12-23", "Chest", "Bench Press", 160, 8),
+    workoutOn("2026-12-23", "Arms", "Preacher Curl", 40, 10),
+  ];
+  const recap = buildWeeklyRecap(workouts, null, "2026-12-30");
+  assert.equal(recap.ready, true);
+  assert.equal(recap.weekStart, "2026-12-21");
+  const work = recap.workOn.map((item) => item.text).join(" | ");
+  assert.match(work, /Bench Press/);
+  assert.match(work, /held/);
+  assert.match(work, /Preacher Curl/);
+  assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.status, "plateaued");
+  assert.equal(recap.lifts.find((lift) => lift.name === "Preacher Curl")?.status, "declining");
+  assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.pr, false);
+});
+
+test("removing a split exercise drops it from current progress names", () => {
+  const split = {
+    days: [{ exercises: [{ name: "Bench Press" }, { name: "Squat" }] }],
+  };
+  const names = activeSplitExerciseNames(split);
+  assert.equal(names?.has("bench press"), true);
+  assert.equal(names?.has("preacher curl"), false);
+});
+
+function workoutOn(date, title, name, weightLbs, reps) {
+  return {
+    id: `${date}-${name}`,
+    title,
+    workoutDate: date,
+    notes: "",
+    createdAt: `${date}T12:00:00.000Z`,
+    updatedAt: `${date}T12:00:00.000Z`,
+    exercises: [
+      {
+        id: `${date}-${name}-ex`,
+        name,
+        kind: "strength",
+        muscleGroup: null,
+        sets: [{ id: `${date}-${name}-set`, reps, weightLbs, durationSeconds: null, distanceMiles: null }],
+      },
+    ],
+  };
+}

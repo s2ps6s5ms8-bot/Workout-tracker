@@ -273,10 +273,15 @@ export function inferredMuscleForDay(
   remembered: string | null | undefined,
   dayName: string | null | undefined,
 ): MuscleGroup | null {
-  const classified = classifyMuscle(name, kind, remembered);
-  if (classified) return classified;
+  const known = classifyMuscle(name, kind, null);
+  if (known) return classifyMuscle(name, kind, remembered) ?? known;
   const dayMuscles = musclesForDayName(dayName);
+  // Unrecognized lifts follow the day they were added to. A remembered group
+  // from another day must not pull them off a single-muscle day.
   if (dayMuscles.length === 1) return dayMuscles[0];
+  if (isMuscleGroup(remembered) && (dayMuscles.length === 0 || dayMuscles.includes(remembered))) {
+    return remembered;
+  }
   return null;
 }
 

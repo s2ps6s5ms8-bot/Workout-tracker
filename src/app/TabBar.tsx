@@ -18,11 +18,15 @@ export function TabBar({
   tab,
   logLabel,
   progressNotice = false,
+  minimized = false,
+  onExpand,
   onChange,
 }: {
   tab: AppTab;
   logLabel: string;
   progressNotice?: boolean;
+  minimized?: boolean;
+  onExpand?: () => void;
   onChange: (tab: AppTab) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -67,6 +71,10 @@ export function TabBar({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
+    if (minimized) {
+      onExpand?.();
+      return;
+    }
     const track = trackRef.current;
     if (!track) return;
     track.setPointerCapture(event.pointerId);
@@ -99,7 +107,13 @@ export function TabBar({
       : { transform: `translateX(${dragX}px)`, transition: "none" };
 
   return (
-    <nav className="nav" aria-label="Main">
+    <nav className={`nav${minimized ? " minimized" : ""}`} aria-label="Main">
+      {minimized ? (
+        <button type="button" className="nav-mini" onClick={() => onExpand?.()}>
+          {tab === "log" ? logLabel : tab === "splits" ? "Splits" : "Progress"}
+          {progressNotice ? <span className="nav-notice" aria-label="New weekly recap" /> : null}
+        </button>
+      ) : (
       <div
         ref={trackRef}
         className={`nav-pill${dragX !== null ? " dragging" : ""}`}
@@ -139,6 +153,7 @@ export function TabBar({
           );
         })}
       </div>
+      )}
     </nav>
   );
 }
