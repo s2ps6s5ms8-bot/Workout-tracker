@@ -222,11 +222,20 @@ export function WorkoutApp() {
 
   useEffect(() => {
     let lastY = window.scrollY;
+    let travel = 0;
     function onScroll() {
       const y = window.scrollY;
-      if (y > lastY + 8 && y > 24) setNavMinimized(true);
-      else if (y < lastY - 8) setNavMinimized(false);
+      const delta = y - lastY;
       lastY = y;
+      if (delta === 0) return;
+      travel = Math.sign(delta) === Math.sign(travel) || travel === 0 ? travel + delta : delta;
+      if (travel > 36 && y > 48) {
+        setNavMinimized(true);
+        travel = 0;
+      } else if (travel < -28) {
+        setNavMinimized(false);
+        travel = 0;
+      }
     }
     function onClick(event: MouseEvent) {
       const target = event.target;

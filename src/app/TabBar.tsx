@@ -71,10 +71,7 @@ export function TabBar({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
-    if (minimized) {
-      onExpand?.();
-      return;
-    }
+    if (minimized) onExpand?.();
     const track = trackRef.current;
     if (!track) return;
     track.setPointerCapture(event.pointerId);
@@ -108,15 +105,9 @@ export function TabBar({
 
   return (
     <nav className={`nav${minimized ? " minimized" : ""}`} aria-label="Main">
-      {minimized ? (
-        <button type="button" className="nav-mini" onClick={() => onExpand?.()}>
-          {tab === "log" ? logLabel : tab === "splits" ? "Splits" : "Progress"}
-          {progressNotice ? <span className="nav-notice" aria-label="New weekly recap" /> : null}
-        </button>
-      ) : (
       <div
         ref={trackRef}
-        className={`nav-pill${dragX !== null ? " dragging" : ""}`}
+        className={`nav-pill${minimized ? " minimized" : ""}${dragX !== null ? " dragging" : ""}`}
         role="tablist"
         aria-label="Main"
         onPointerDown={onPointerDown}
@@ -153,7 +144,6 @@ export function TabBar({
           );
         })}
       </div>
-      )}
     </nav>
   );
 }

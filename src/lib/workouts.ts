@@ -309,6 +309,19 @@ export async function recentExercises(owner: string): Promise<RecentExercise[]> 
   return recent;
 }
 
+function formatTop(kind: ExerciseProgress["kind"], top: TopSet): string {
+  if (kind === "cardio") {
+    if (top.distanceMiles && top.distanceMiles > 0) return `${top.distanceMiles} mi`;
+    if (top.durationSeconds && top.durationSeconds > 0) return `${Math.round(top.durationSeconds / 60)} min`;
+    return "logged";
+  }
+  if (top.weightLbs && top.weightLbs > 0) {
+    return top.reps ? `${top.weightLbs}×${top.reps}` : `${top.weightLbs} lb`;
+  }
+  if (top.reps) return `${top.reps} reps`;
+  return "logged";
+}
+
 function roundPct(value: number): number {
   return Math.round(value * 10) / 10;
 }
@@ -406,7 +419,7 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
       const top = topWorkingSet(exercise.kind, exercise.sets);
       if (top) {
         current.tops.push(top);
-        current.history.push({ date: workout.workoutDate, value: 0 });
+        current.history.push({ date: workout.workoutDate, value: 0, label: formatTop(exercise.kind, top) });
       }
       byName.set(key, current);
     }
@@ -417,7 +430,11 @@ export async function progressSummary(owner: string, today: string): Promise<Pro
       const tops = exercise.tops.slice(-8);
       const dates = exercise.history.slice(-8);
       const series = graphSeries(exercise.kind, tops);
-      const history = dates.map((point, index) => ({ date: point.date, value: series[index] ?? 100 }));
+      const history = dates.map((point, index) => ({
+        date: point.date,
+        value: series[index] ?? 100,
+        label: point.label,
+      }));
       const compare =
         tops.length >= 2 ? compareTopSets(exercise.kind, tops[tops.length - 1], tops[tops.length - 2]) : null;
       return {
