@@ -112,6 +112,23 @@ export async function scheduleRestPush(owner: string, fireAt: Date): Promise<voi
 
 export async function cancelRestPush(owner: string): Promise<void> {
   await sql(`delete from rest_pushes where owner = $1`, [owner]);
+  await recordPushEvent(owner, "cancel", null, "canceled");
+}
+
+export async function waitAndSendRestPush(owner: string, fireAt: Date): Promise<void> {
+  const delay = Math.max(0, fireAt.getTime() - Date.now());
+  await recordPushEvent(owner, "wait", null, `due ${fireAt.toISOString()}`);
+  if (delay > 0) {
+    await new Promise((resolve) => setTimeout(resolve, delay + 250));
+  }
+  const current = await sql<{ fire_at: string | Date; sent_at: string | Date | null }>(
+    `select fire_at, sent_at from rest_pushes where owner = $1`,
+    [owner],
+  );
+  const row = current[0];
+  if (!row || row.sent_at) return;
+  if (Math.abs(new Date(row.fire_at).getTime() - fireAt.getTime()) > 1500) return;
+  await sendDueRestPushes();
 }
 
 async function recordPushEvent(
@@ -210,29 +227,60 @@ export async function pushStatus(owner: string): Promise<{
   pendingFireAt: string | null;
   lastSendStatus: number | null;
   lastTickAt: string | null;
+  scheduledAt: string | null;
+  dueAt: string | null;
+  sentAt: string | null;
+  lastError: string | null;
 }> {
   const vapidPublicKey = await vapidPublicKeyValue();
   const subscriptions = await sql<{ count: string }>(
     `select count(*)::text as count from push_subscriptions where owner = $1`,
     [owner],
   );
-  const pending = await sql<{ fire_at: string | Date }>(
-    `select fire_at from rest_pushes where owner = $1 and sent_at is null`,
+  const pending = await sql<{ fire_at: string | Date; sent_at: string | Date | null }>(
+    `select fire_at, sent_at from rest_pushes where owner = $1`,
     [owner],
   );
-  const lastSend = await sql<{ status: number | null }>(
-    `select status from push_events where owner = $1 and kind = 'send' order by created_at desc limit 1`,
+  const lastSchedule = await sql<{ created_at: string | Date; detail: string | null }>(
+    `select created_at, detail from push_events where owner = $1 and kind = 'schedule' order by created_at desc limit 1`,
+    [owner],
+  );
+  const lastSend = await sql<{ status: number | null; detail: string | null; created_at: string | Date }>(
+    `select status, detail, created_at from push_events where owner = $1 and kind = 'send' order by created_at desc limit 1`,
+    [owner],
+  );
+  const lastCancel = await sql<{ created_at: string | Date }>(
+    `select created_at from push_events where owner = $1 and kind = 'cancel' order by created_at desc limit 1`,
     [owner],
   );
   const lastTick = await sql<{ created_at: string | Date }>(
     `select created_at from push_events where kind = 'tick' order by created_at desc limit 1`,
   );
+  const scheduledAt = lastSchedule[0] ? new Date(lastSchedule[0].created_at).toISOString() : null;
+  const dueAt = pending[0]
+    ? new Date(pending[0].fire_at).toISOString()
+    : lastSchedule[0]?.detail ?? null;
+  const sentAt = pending[0]?.sent_at
+    ? new Date(pending[0].sent_at).toISOString()
+    : lastSend[0]
+      ? new Date(lastSend[0].created_at).toISOString()
+      : null;
+  const canceledAfterSchedule =
+    lastCancel[0] && lastSchedule[0] && new Date(lastCancel[0].created_at) > new Date(lastSchedule[0].created_at);
   return {
     vapidPublicKey,
     subscriptions: Number(subscriptions[0]?.count ?? 0),
-    pendingFireAt: pending[0] ? new Date(pending[0].fire_at).toISOString() : null,
+    pendingFireAt: pending[0] && !pending[0].sent_at ? new Date(pending[0].fire_at).toISOString() : null,
     lastSendStatus: lastSend[0]?.status ?? null,
     lastTickAt: lastTick[0] ? new Date(lastTick[0].created_at).toISOString() : null,
+    scheduledAt,
+    dueAt,
+    sentAt: canceledAfterSchedule ? null : sentAt,
+    lastError: canceledAfterSchedule
+      ? "canceled"
+      : lastSend[0] && lastSend[0].status !== 201
+        ? lastSend[0].detail || `status ${lastSend[0].status ?? "none"}`
+        : null,
   };
 }
 

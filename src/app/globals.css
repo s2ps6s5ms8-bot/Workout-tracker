@@ -1664,8 +1664,15 @@ textarea {
 
 .rest-test-note {
   pointer-events: none;
-  color: var(--muted);
-  font-size: 0.75rem;
+  max-width: min(360px, calc(100vw - 24px));
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: rgba(20, 22, 28, 0.94);
+  color: var(--ink);
+  font-size: 0.72rem;
+  line-height: 1.35;
+  text-align: center;
 }
 
 .rest-notice {
