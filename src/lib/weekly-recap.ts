@@ -9,6 +9,7 @@ import type {
   WeeklyRecapLift,
   WeeklyRecapLine,
   WeeklyRecapMuscle,
+  WeeklyRecapTip,
   Workout,
 } from "./types";
 
@@ -161,22 +162,22 @@ function statusFromDirection(direction: "progress" | "decline" | "plateau" | nul
   return "baseline";
 }
 
-function liftLine(current: LiftSession, previous: LiftSession | null): string {
+function liftChange(current: LiftSession, previous: LiftSession | null): string {
   const load = formatLoad(current.kind, current.top, true);
-  if (!previous) return `${current.name} ${load}`;
+  if (!previous) return load;
   const compare = compareTopSets(current.kind, current.top, previous.top);
-  if (!compare || compare.direction === "plateau") return `${current.name} ${load} · held`;
+  if (!compare || compare.direction === "plateau") return `${load} · held`;
   if ((current.top.weightLbs ?? 0) > 0 && current.top.weightLbs === previous.top.weightLbs) {
-    return `${current.name} ${previous.top.weightLbs} lb · ${previous.top.reps ?? "—"} → ${current.top.reps ?? "—"}`;
+    return `${previous.top.weightLbs} lb · ${previous.top.reps ?? "—"} → ${current.top.reps ?? "—"}`;
   }
   if (
     (current.top.reps ?? null) === (previous.top.reps ?? null) &&
     (current.top.weightLbs ?? 0) > 0 &&
     (previous.top.weightLbs ?? 0) > 0
   ) {
-    return `${current.name} ${previous.top.weightLbs} → ${current.top.weightLbs} lb`;
+    return `${previous.top.weightLbs} → ${current.top.weightLbs} lb`;
   }
-  return `${current.name} ${formatLoad(previous.kind, previous.top, true)} → ${formatLoad(current.kind, current.top, true)}`;
+  return `${formatLoad(previous.kind, previous.top, true)} → ${formatLoad(current.kind, current.top, true)}`;
 }
 
 function stallTip(sessions: LiftSession[]): string | null {
@@ -263,7 +264,7 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   const lifts: WeeklyRecapLift[] = [];
   const keepDoing: { line: WeeklyRecapLine; weight: number }[] = [];
   const workOn: { line: WeeklyRecapLine; weight: number }[] = [];
-  const tips: string[] = [];
+  const tips: WeeklyRecapTip[] = [];
   const muscleBuckets = new Map<string, WeeklyRecapLift[]>();
 
   for (const sessions of byLift.values()) {
@@ -280,14 +281,17 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     const decided = finish;
     const previousBest = priorBestWeight(sessions, current);
     const pr = (current.top.weightLbs ?? 0) > 0 && previousBest !== null && (current.top.weightLbs ?? 0) > previousBest;
-    const text = liftLine(current, prior);
+    const change = liftChange(current, prior);
+    const text = `${current.name} ${change}`;
     const status = prior ? statusFromDirection(decided?.direction ?? null) : "baseline";
     const lift: WeeklyRecapLift = {
       name: current.name,
-      muscle: current.muscle,
+      muscle: current.muscle === "Other / Cardio" ? "Cardio" : current.muscle,
       text,
+      change,
       status,
       pr,
+      working: status === "progressing" || status === "baseline",
     };
     lifts.push(lift);
     if (current.muscle) {
@@ -305,7 +309,13 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
       workOn.push({ line, weight: weight + (lift.status === "declining" ? 10 : 0) });
     }
     const tip = stallTip(sessions);
-    if (tip) tips.push(tip);
+    if (tip) {
+      tips.push({
+        lift: current.name,
+        muscle: current.muscle === "Other / Cardio" ? "Cardio" : current.muscle || "Lift",
+        text: tip.replace(`${current.name} `, ""),
+      });
+    }
   }
 
   const muscleNames = [...MUSCLE_GROUPS, "Other / Cardio"];
@@ -320,7 +330,11 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
         const text = plannedLift ? `${name}: no sets. Add ${plannedLift.exercise}.` : `${name}: no sets.`;
         workOn.push({ line: { text, pr: false }, weight: 100 });
         muscles.push({ name, note: "no sets", status: "declining" });
-        tips.push(plannedLift ? `${name} missed. Add ${plannedLift.exercise} on ${plannedLift.day}.` : `${name} missed.`);
+        tips.push({
+          lift: plannedLift?.exercise ?? name,
+          muscle: name === "Other / Cardio" ? "Cardio" : name,
+          text: plannedLift ? `Missed. Add ${plannedLift.exercise}.` : "Missed.",
+        });
       }
       continue;
     }
@@ -373,6 +387,6 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     records: records.slice(0, 4),
     muscles,
     lifts: lifts.sort((a, b) => a.muscle.localeCompare(b.muscle) || a.name.localeCompare(b.name)),
-    tips: [...new Set(tips)].slice(0, 4),
+    tips: tips.filter((tip, index, list) => list.findIndex((item) => item.lift === tip.lift && item.text === tip.text) === index).slice(0, 6),
   };
 }

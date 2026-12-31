@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   ExerciseProgress,
   ProgressStatus,
   ProgressSummary,
   WeeklyRecap,
+  WeeklyRecapLift,
   WeeklyRecapLine,
   Workout,
 } from "@/lib/types";
@@ -47,31 +48,90 @@ function lineColor(status: ProgressStatus): string {
   return "#94A0B8";
 }
 
-function TrendLine({ history, status }: { history: { date: string; value: number }[]; status: ProgressStatus }) {
+function formatPointDate(iso: string): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function TrendLine({
+  history,
+  status,
+  bestLabel,
+  inspectKey,
+}: {
+  history: { date: string; value: number; label: string }[];
+  status: ProgressStatus;
+  bestLabel: string;
+  inspectKey: string;
+}) {
+  const [active, setActive] = useState<number | null>(null);
+
+  useEffect(() => {
+    setActive(null);
+  }, [inspectKey]);
+
+  useEffect(() => {
+    if (active === null) return;
+    function clear(event: PointerEvent) {
+      const target = event.target;
+      if (target instanceof Element && target.closest(`[data-trend="${inspectKey}"]`)) return;
+      setActive(null);
+    }
+    document.addEventListener("pointerdown", clear);
+    return () => document.removeEventListener("pointerdown", clear);
+  }, [active, inspectKey]);
+
   if (history.length === 0) return null;
   const width = 280;
-  const height = 44;
-  const pad = 4;
+  const height = 56;
+  const pad = 10;
   const values = history.map((point) => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const span = Math.max(max - min, 1);
-  const points = history.map((point, index) => {
+  const coords = history.map((point, index) => {
     const x = history.length === 1 ? width / 2 : pad + (index / (history.length - 1)) * (width - pad * 2);
     const y = height - pad - ((point.value - min) / span) * (height - pad * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
+    return { x, y };
   });
+  const selected = active === null ? null : history[active];
   return (
-    <svg className="trend-line" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Session trend">
-      <polyline
-        fill="none"
-        stroke={lineColor(status)}
-        strokeWidth="2.5"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-        points={points.join(" ")}
-      />
-    </svg>
+    <div className="trend-block" data-trend={inspectKey}>
+      <p className="meta">
+        {selected ? `${formatPointDate(selected.date)} · ${selected.label}` : bestLabel}
+      </p>
+      <svg className="trend-line" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Session trend">
+        <polyline
+          fill="none"
+          stroke={lineColor(status)}
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          points={coords.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" ")}
+        />
+        {coords.map((point, index) => (
+          <g key={`${history[index].date}-${index}`}>
+            <circle
+              className="trend-hit"
+              cx={point.x}
+              cy={point.y}
+              r="16"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                setActive(index);
+              }}
+            />
+            <circle
+              className={`trend-dot${active === index ? " on" : ""}`}
+              cx={point.x}
+              cy={point.y}
+              r={active === index ? 4.5 : 3}
+              fill={active === index ? "#f5f7fa" : lineColor(status)}
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -88,72 +148,70 @@ function RecapLines({ items }: { items: WeeklyRecapLine[] }) {
   );
 }
 
+function muscleStatus(lifts: WeeklyRecapLift[]): ProgressStatus {
+  if (lifts.some((lift) => lift.status === "declining")) return "declining";
+  if (lifts.some((lift) => lift.status === "plateaued") && !lifts.some((lift) => lift.status === "progressing")) {
+    return "plateaued";
+  }
+  if (lifts.some((lift) => lift.status === "progressing")) return "progressing";
+  return "baseline";
+}
+
 function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void }) {
-  const progressing = recap.lifts.filter((lift) => lift.status === "progressing");
-  const declining = recap.lifts.filter((lift) => lift.status === "declining");
-  const held = recap.lifts.filter((lift) => lift.status === "plateaued");
+  const groups = [...new Set(recap.lifts.map((lift) => lift.muscle).filter(Boolean))].map((name) => ({
+    name,
+    lifts: recap.lifts.filter((lift) => lift.muscle === name),
+  }));
   return (
     <div className="recap-page" role="dialog" aria-label="Weekly recap">
-      <div className="recap-page-head">
-        <button type="button" className="text-btn" onClick={onClose}>
-          Back
+      <div className="recap-page-bar">
+        <button type="button" className="recap-back" onClick={onClose}>
+          ‹ Progress
         </button>
+      </div>
+      <div className="recap-page-head">
         <strong>Weekly recap</strong>
         <span>{recap.windowNote}</span>
       </div>
       <p className="week-recap-overall">{recap.overall}</p>
-      {recap.comparisonNote ? <p className="week-recap-note">{recap.comparisonNote}</p> : null}
 
-      <div className="week-recap-block">
-        <span>Muscles</span>
-        <ul>
-          {recap.muscles.map((muscle) => (
-            <li key={muscle.name}>
-              <span>
-                {muscle.name} · {muscle.note}
-              </span>
-              <span className={`status-pill ${muscle.status}`}>{statusLabel(muscle.status)}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      {groups.map((group) => {
+        const status = muscleStatus(group.lifts);
+        return (
+          <section className="recap-muscle" key={group.name}>
+            <div className="recap-muscle-head">
+              <strong>{group.name}</strong>
+              <span className={`status-pill ${status}`}>{statusLabel(status)}</span>
+            </div>
+            <ul>
+              {group.lifts.map((lift) => (
+                <li key={lift.name}>
+                  <span className="recap-lift-name">{lift.name}</span>
+                  <span className="recap-lift-change">
+                    {lift.change}
+                    {lift.pr ? <span className="pr-badge">PR</span> : null}
+                  </span>
+                  <span className={`recap-flag${lift.working ? " on" : ""}`}>
+                    {lift.working ? "Working" : "Not working"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
-      {progressing.length > 0 ? (
-        <div className="week-recap-block">
-          <span>Progressing</span>
-          <RecapLines items={progressing.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
-        </div>
-      ) : null}
-      {declining.length > 0 ? (
-        <div className="week-recap-block">
-          <span>Declining</span>
-          <RecapLines items={declining.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
-        </div>
-      ) : null}
-      {held.length > 0 ? (
-        <div className="week-recap-block">
-          <span>Same</span>
-          <RecapLines items={held.map((lift) => ({ text: lift.text, pr: lift.pr }))} />
-        </div>
-      ) : null}
-      {recap.keepDoing.length > 0 ? (
-        <div className="week-recap-block">
-          <span>Working</span>
-          <RecapLines items={recap.keepDoing} />
-        </div>
-      ) : null}
-      {recap.workOn.length > 0 ? (
-        <div className="week-recap-block">
-          <span>Not working</span>
-          <RecapLines items={recap.workOn} />
-        </div>
-      ) : null}
       {recap.tips.length > 0 ? (
-        <div className="week-recap-block">
+        <div className="week-recap-block recap-tips">
           <span>Tips</span>
           <ul>
             {recap.tips.map((tip) => (
-              <li key={tip}>{tip}</li>
+              <li key={`${tip.muscle}-${tip.lift}-${tip.text}`}>
+                <strong>
+                  {tip.lift} · {tip.muscle}
+                </strong>
+                <span>{tip.text}</span>
+              </li>
             ))}
           </ul>
         </div>
@@ -273,8 +331,12 @@ export function ProgressPanel({
                             </span>
                           </span>
                         </div>
-                        <p className="meta">{formatBest(exercise)}</p>
-                        <TrendLine history={exercise.history} status={exercise.status} />
+                        <TrendLine
+                          history={exercise.history}
+                          status={exercise.status}
+                          bestLabel={formatBest(exercise)}
+                          inspectKey={`${group.name}:${exercise.name}`}
+                        />
                       </div>
                     ))
                   )}

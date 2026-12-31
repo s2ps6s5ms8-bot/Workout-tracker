@@ -83,7 +83,7 @@ export type ExerciseProgress = {
   lastDate: string;
   changePct: number | null;
   status: ProgressStatus;
-  history: { date: string; value: number }[];
+  history: { date: string; value: number; label: string }[];
 };
 
 export type MuscleGroupProgress = {
@@ -108,8 +108,16 @@ export type WeeklyRecapLift = {
   name: string;
   muscle: string;
   text: string;
+  change: string;
   status: ProgressStatus;
   pr: boolean;
+  working: boolean;
+};
+
+export type WeeklyRecapTip = {
+  lift: string;
+  muscle: string;
+  text: string;
 };
 
 export type WeeklyRecap = {
@@ -126,7 +134,7 @@ export type WeeklyRecap = {
   records: string[];
   muscles: WeeklyRecapMuscle[];
   lifts: WeeklyRecapLift[];
-  tips: string[];
+  tips: WeeklyRecapTip[];
 };
 
 export type ProgressSummary = {
