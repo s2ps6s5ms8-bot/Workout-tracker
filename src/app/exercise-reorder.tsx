@@ -52,12 +52,33 @@ export function useExerciseReorder(keys: string[], onReorder: (nextKeys: string[
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
   const keysRef = useRef(keys);
   const onReorderRef = useRef(onReorder);
-  const dragRef = useRef<{ key: string; pointerId: number } | null>(null);
+  const dragRef = useRef<{ key: string; pointerId: number; clientY: number } | null>(null);
   const reorderedRef = useRef(false);
+  const scrollFrame = useRef<number | null>(null);
   keysRef.current = keys;
   onReorderRef.current = onReorder;
 
+  function stopAutoScroll() {
+    if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
+    scrollFrame.current = null;
+  }
+
+  function autoScroll() {
+    const drag = dragRef.current;
+    const scroller = document.querySelector("[data-app-scroll]");
+    if (!drag || !(scroller instanceof HTMLElement)) {
+      scrollFrame.current = null;
+      return;
+    }
+    const box = scroller.getBoundingClientRect();
+    const edge = 64;
+    if (drag.clientY < box.top + edge) scroller.scrollTop -= 16;
+    else if (drag.clientY > box.bottom - edge) scroller.scrollTop += 16;
+    scrollFrame.current = window.requestAnimationFrame(autoScroll);
+  }
+
   function finishDrag() {
+    stopAutoScroll();
     if (reorderedRef.current) dismissReorderHint();
     reorderedRef.current = false;
     dragRef.current = null;
@@ -68,14 +89,17 @@ export function useExerciseReorder(keys: string[], onReorder: (nextKeys: string[
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    dragRef.current = { key, pointerId: event.pointerId };
+    dragRef.current = { key, pointerId: event.pointerId, clientY: event.clientY };
     setDraggingKey(key);
+    stopAutoScroll();
+    scrollFrame.current = window.requestAnimationFrame(autoScroll);
   }
 
   function onGripPointerMove(event: PointerEvent<HTMLButtonElement>) {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     event.preventDefault();
+    drag.clientY = event.clientY;
     const group = event.currentTarget.closest("[data-reorder-group]");
     if (!group) return;
     const rows = [...group.querySelectorAll<HTMLElement>("[data-exercise-key]")];

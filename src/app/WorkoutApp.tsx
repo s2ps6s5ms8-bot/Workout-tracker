@@ -766,6 +766,7 @@ export function WorkoutApp() {
     <div className="app">
       <LaunchSplash />
       <RestTimer startNonce={restNonce} />
+      <div className="app-scroll" data-app-scroll="">
       <div className="shell">
         <header className="topbar">
           <div className="brand">
@@ -982,6 +983,9 @@ export function WorkoutApp() {
           </div>
         ) : null}
       </div>
+      </div>
+
+      <div className="nav-dock" id="nav-dock" />
 
       {pendingDelete ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
