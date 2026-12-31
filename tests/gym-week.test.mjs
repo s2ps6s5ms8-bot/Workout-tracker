@@ -373,6 +373,25 @@ test("weekly recap lists a held lift and a drop under work on", () => {
   assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.status, "plateaued");
   assert.equal(recap.lifts.find((lift) => lift.name === "Preacher Curl")?.status, "declining");
   assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.pr, false);
+  const tipText = recap.tips.map((tip) => `${tip.lift}: ${tip.text}`).join(" | ");
+  assert.match(tipText, /Bench Press/);
+  assert.match(tipText, /Preacher Curl/);
+  assert.match(tipText, /45/);
+});
+
+test("working lifts label a weight PR, a rep PR, or the gain", () => {
+  const workouts = [
+    workoutOn("2026-12-16", "Chest", "Bench Press", 145, 8),
+    workoutOn("2026-12-18", "Arms", "Barbell Curl", 40, 8),
+    workoutOn("2026-12-22", "Legs", "Squat", 185, 5),
+    workoutOn("2026-12-23", "Chest", "Bench Press", 160, 8),
+    workoutOn("2026-12-23", "Arms", "Barbell Curl", 40, 10),
+    workoutOn("2026-12-24", "Legs", "Squat", 190, 5),
+  ];
+  const recap = buildWeeklyRecap(workouts, null, "2026-12-30");
+  assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.badge, "Weight PR");
+  assert.equal(recap.lifts.find((lift) => lift.name === "Barbell Curl")?.badge, "Rep PR");
+  assert.equal(recap.lifts.find((lift) => lift.name === "Squat")?.badge, "Weight PR");
 });
 
 test("removing a split exercise drops it from current progress names", () => {

@@ -1469,6 +1469,16 @@ textarea {
   color: inherit;
 }
 
+.recap-see {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 36px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+
 .recap-new,
 .pr-badge {
   display: inline-flex;

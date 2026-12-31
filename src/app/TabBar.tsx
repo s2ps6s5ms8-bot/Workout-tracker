@@ -10,6 +10,12 @@ const TABS: { id: AppTab; label: string }[] = [
   { id: "progress", label: "Progress" },
 ];
 
+type HitBox = {
+  left: number;
+  pad: number;
+  slot: number;
+};
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -34,6 +40,8 @@ export function TabBar({
     pointerId: -1,
     startX: 0,
     moved: false,
+    box: null as HitBox | null,
+    ignoreClickUntil: 0,
   });
   const [dragX, setDragX] = useState<number | null>(null);
   const activeIndex = Math.max(
@@ -41,26 +49,24 @@ export function TabBar({
     TABS.findIndex((item) => item.id === tab),
   );
 
-  function metrics() {
+  function readBox(): HitBox | null {
     const track = trackRef.current;
     if (!track) return null;
     const rect = track.getBoundingClientRect();
-    const pad = 5;
+    const pad = minimized ? 3 : 5;
     const slot = (rect.width - pad * 2) / TABS.length;
-    return { rect, pad, slot };
+    return { left: rect.left, pad, slot };
   }
 
-  function indexFromClientX(clientX: number) {
-    const box = metrics();
-    if (!box) return activeIndex;
-    const x = clientX - box.rect.left - box.pad;
+  function indexFromClientX(clientX: number, box: HitBox | null) {
+    if (!box || box.slot <= 0) return activeIndex;
+    const x = clientX - box.left - box.pad;
     return clamp(Math.floor(x / box.slot), 0, TABS.length - 1);
   }
 
-  function dragOffset(clientX: number) {
-    const box = metrics();
+  function dragOffset(clientX: number, box: HitBox | null) {
     if (!box) return 0;
-    const x = clientX - box.rect.left - box.pad - box.slot / 2;
+    const x = clientX - box.left - box.pad - box.slot / 2;
     return clamp(x, 0, box.slot * (TABS.length - 1));
   }
 
@@ -71,12 +77,16 @@ export function TabBar({
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
-    if (minimized) onExpand?.();
     const track = trackRef.current;
     if (!track) return;
     track.setPointerCapture(event.pointerId);
-    dragRef.current = { pointerId: event.pointerId, startX: event.clientX, moved: false };
-    selectIndex(indexFromClientX(event.clientX));
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      moved: false,
+      box: readBox(),
+      ignoreClickUntil: dragRef.current.ignoreClickUntil,
+    };
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -84,15 +94,22 @@ export function TabBar({
     if (drag.pointerId !== event.pointerId) return;
     if (!drag.moved && Math.abs(event.clientX - drag.startX) < 6) return;
     drag.moved = true;
-    setDragX(dragOffset(event.clientX));
-    selectIndex(indexFromClientX(event.clientX));
+    setDragX(dragOffset(event.clientX, drag.box));
+    selectIndex(indexFromClientX(event.clientX, drag.box));
   }
 
   function endDrag(event: PointerEvent<HTMLDivElement>) {
     const drag = dragRef.current;
     if (drag.pointerId !== event.pointerId) return;
-    if (drag.moved) selectIndex(indexFromClientX(event.clientX));
-    dragRef.current = { pointerId: -1, startX: 0, moved: false };
+    selectIndex(indexFromClientX(event.clientX, drag.box));
+    if (minimized) onExpand?.();
+    dragRef.current = {
+      pointerId: -1,
+      startX: 0,
+      moved: false,
+      box: null,
+      ignoreClickUntil: Date.now() + 500,
+    };
     setDragX(null);
     const track = trackRef.current;
     if (track?.hasPointerCapture(event.pointerId)) track.releasePointerCapture(event.pointerId);
@@ -127,7 +144,10 @@ export function TabBar({
               className="nav-btn"
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
-              onClick={() => onChange(item.id)}
+              onClick={() => {
+                if (Date.now() < dragRef.current.ignoreClickUntil) return;
+                onChange(item.id);
+              }}
               onKeyDown={(event) => {
                 if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
                 event.preventDefault();
