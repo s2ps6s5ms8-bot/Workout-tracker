@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { addDays, dateForWeekday, mondayOfWeek, todayLocalIso } from "@/lib/dates";
 import { WEEKDAY_PILLS, isoWeekday, weekdayLabel } from "@/lib/weekdays";
 import { namesMatch } from "@/lib/library";
@@ -23,11 +23,14 @@ import {
   writeStoredDraft,
 } from "./draft-store";
 import { LaunchSplash } from "./LaunchSplash";
-import { ProgressPanel } from "./ProgressPanel";
+import { ProgressPanel as ProgressPanelView } from "./ProgressPanel";
 import { RestTimer } from "./RestTimer";
 import { COMPACT_SPLIT_SETS } from "./set-logging";
-import { SplitsPanel } from "./SplitsPanel";
+import { SplitsPanel as SplitsPanelView } from "./SplitsPanel";
 import { TabBar, type AppTab } from "./TabBar";
+
+const SplitsPanel = memo(SplitsPanelView);
+const ProgressPanel = memo(ProgressPanelView);
 import { WorkoutForm } from "./WorkoutForm";
 
 type Tab = AppTab;
@@ -127,7 +130,6 @@ export function WorkoutApp() {
   const [showOtherWorkouts, setShowOtherWorkouts] = useState(false);
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
   const [expandedExerciseKey, setExpandedExerciseKey] = useState<string | null>(null);
-  const [navMinimized, setNavMinimized] = useState(false);
   const [viewer, setViewer] = useState("You");
   const [draft, setDraft] = useState<DraftWorkout>(blankDraft);
   const [workouts, setWorkouts] = useState<Workout[]>([]);
@@ -219,37 +221,6 @@ export function WorkoutApp() {
       // The notice can stay in memory if storage is unavailable.
     }
   }
-
-  useEffect(() => {
-    let lastY = window.scrollY;
-    let travel = 0;
-    function onScroll() {
-      const y = window.scrollY;
-      const delta = y - lastY;
-      lastY = y;
-      if (delta === 0) return;
-      travel = Math.sign(delta) === Math.sign(travel) || travel === 0 ? travel + delta : delta;
-      if (travel > 36 && y > 48) {
-        setNavMinimized(true);
-        travel = 0;
-      } else if (travel < -28) {
-        setNavMinimized(false);
-        travel = 0;
-      }
-    }
-    function onClick(event: MouseEvent) {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const toggle = target.closest("[aria-expanded]");
-      if (toggle?.getAttribute("aria-expanded") === "false") setNavMinimized(true);
-    }
-    window.addEventListener("scroll", onScroll, { passive: true });
-    document.addEventListener("click", onClick);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("click", onClick);
-    };
-  }, []);
 
   const titleChoices = useMemo(() => {
     const saved = (library?.savedTitles ?? []).slice(0, 6);
@@ -771,6 +742,24 @@ export function WorkoutApp() {
     setMessage("Workout deleted.");
   }
 
+  function editWorkout(workout: Workout) {
+    const next = draftFromWorkout(workout);
+    setDraft(next);
+    baselineRef.current = draftFingerprint(next);
+    setHistorySession(true);
+    setExpandedDayId(null);
+    setTab("log");
+    setMessage(null);
+  }
+
+  function logWorkoutAgain(workout: Workout) {
+    setDraft(draftFromWorkout(workout, true));
+    setHistorySession(true);
+    setExpandedDayId(null);
+    setTab("log");
+    setMessage(null);
+  }
+
   const showHistoryForm = historySession || Boolean(draft.id);
 
   return (
@@ -799,11 +788,8 @@ export function WorkoutApp() {
           tab={tab}
           logLabel={draft.id ? "Edit" : "Log"}
           progressNotice={progressNotice}
-          minimized={navMinimized}
-          onExpand={() => setNavMinimized(false)}
           onChange={(next) => {
             setTab(next);
-            setNavMinimized(false);
             setMessage(null);
             setError(null);
           }}
@@ -814,8 +800,8 @@ export function WorkoutApp() {
 
         {loading ? <div className="card empty">Loading…</div> : null}
 
-        {!loading && tab === "log" ? (
-          <section className="stack">
+        {!loading ? (
+          <section className="stack" hidden={tab !== "log"}>
             {showHistoryForm ? (
               <WorkoutForm
                 draft={draft}
@@ -967,43 +953,33 @@ export function WorkoutApp() {
           </section>
         ) : null}
 
-        {!loading && tab === "splits" ? (
-          <SplitsPanel
-            splits={splits}
-            library={library}
-            onChanged={refresh}
-            onStartDay={(split, dayId) => openSplitDay(split, dayId)}
-            onError={setError}
-            onMessage={setMessage}
-          />
+        {!loading ? (
+          <div hidden={tab !== "splits"}>
+            <SplitsPanel
+              splits={splits}
+              library={library}
+              onChanged={refresh}
+              onStartDay={openSplitDay}
+              onError={setError}
+              onMessage={setMessage}
+            />
+          </div>
         ) : null}
 
-        {!loading && tab === "progress" ? (
-          <ProgressPanel
-            progress={progress}
-            workouts={workouts}
-            recapNew={recapNew}
-            onRecapViewed={markRecapViewed}
-            formatDate={formatDate}
-            formatSet={formatHistorySet}
-            onEdit={(workout) => {
-              const next = draftFromWorkout(workout);
-              setDraft(next);
-              baselineRef.current = draftFingerprint(next);
-              setHistorySession(true);
-              setExpandedDayId(null);
-              setTab("log");
-              setMessage(null);
-            }}
-            onLogAgain={(workout) => {
-              setDraft(draftFromWorkout(workout, true));
-              setHistorySession(true);
-              setExpandedDayId(null);
-              setTab("log");
-              setMessage(null);
-            }}
-            onDelete={setPendingDelete}
-          />
+        {!loading ? (
+          <div hidden={tab !== "progress"}>
+            <ProgressPanel
+              progress={progress}
+              workouts={workouts}
+              recapNew={recapNew}
+              onRecapViewed={markRecapViewed}
+              formatDate={formatDate}
+              formatSet={formatHistorySet}
+              onEdit={editWorkout}
+              onLogAgain={logWorkoutAgain}
+              onDelete={setPendingDelete}
+            />
+          </div>
         ) : null}
       </div>
 

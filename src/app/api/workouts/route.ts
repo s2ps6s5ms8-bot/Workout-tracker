@@ -2,7 +2,7 @@ import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { refileOwnerExercises } from "@/lib/refile";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { applyLoggedProgressToSplits } from "@/lib/splits";
-import { stampMuscleGroup } from "@/lib/muscles";
+import { isSingleArmExtension, stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
 import type { WorkoutInput } from "@/lib/types";
 import { createWorkout, listWorkouts, upsertDayWorkout } from "@/lib/workouts";
@@ -15,6 +15,7 @@ function stampWorkout(input: WorkoutInput): WorkoutInput {
     ...input,
     exercises: input.exercises.map((exercise) => ({
       ...exercise,
+      kind: isSingleArmExtension(exercise.name) ? "strength" : exercise.kind,
       muscleGroup:
         stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, input.title) ??
         exercise.muscleGroup ??

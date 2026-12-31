@@ -1,7 +1,7 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { applyLoggedProgressToSplits } from "@/lib/splits";
-import { stampMuscleGroup } from "@/lib/muscles";
+import { isSingleArmExtension, stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
 import { deleteWorkout, getWorkout, updateWorkout } from "@/lib/workouts";
 
@@ -41,6 +41,7 @@ export async function PUT(request: Request, context: RouteContext) {
     ...parsed,
     exercises: parsed.exercises.map((exercise) => ({
       ...exercise,
+      kind: isSingleArmExtension(exercise.name) ? "strength" : exercise.kind,
       muscleGroup:
         stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, parsed.title) ??
         exercise.muscleGroup ??

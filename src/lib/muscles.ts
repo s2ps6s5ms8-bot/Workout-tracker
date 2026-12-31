@@ -129,6 +129,18 @@ const ALIASES: Record<string, MuscleGroup> = {
   "skull crushers": "Triceps",
   "tricep extension": "Triceps",
   "triceps extension": "Triceps",
+  "single arm extension": "Triceps",
+  "single arm extensions": "Triceps",
+  "singlearm extension": "Triceps",
+  "singlearm extensions": "Triceps",
+  "one arm extension": "Triceps",
+  "one arm extensions": "Triceps",
+  "1 arm extension": "Triceps",
+  "1 arm extensions": "Triceps",
+  "overhead extension": "Triceps",
+  "overhead extensions": "Triceps",
+  "cable extension": "Triceps",
+  "cable extensions": "Triceps",
   "rope pushdown": "Triceps",
   "ohp": "Shoulders",
   "shoulder press": "Shoulders",
@@ -163,7 +175,7 @@ const KEYWORD_RULES: { group: MuscleGroup; pattern: RegExp }[] = [
   {
     group: "Triceps",
     pattern:
-      /\b(tricep(?:s)?|pushdowns?|skull ?crushers?|overhead extensions?|tricep extensions?|kickbacks?|close grip|dips?)\b/,
+      /\b(tricep(?:s)?|pushdowns?|skull ?crushers?|overhead extensions?|tricep extensions?|single arm extensions?|one arm extensions?|1 arm extensions?|cable extensions?|kickbacks?|close grip|dips?)\b/,
   },
   {
     group: "Chest",
@@ -285,12 +297,12 @@ export function inferredMuscleForDay(
   return null;
 }
 
-export function classifyMuscle(
-  name: string,
-  kind?: string,
-  remembered?: string | null,
-): MuscleGroup | null {
-  if (isMuscleGroup(remembered)) return remembered;
+export function isSingleArmExtension(name: string): boolean {
+  const loose = keywordKey(name).replace(/\bsinglearm\b/g, "single arm");
+  return /\b(single arm|one arm|1 arm) extensions?\b/.test(loose);
+}
+
+function classifyMuscleName(name: string, kind?: string): MuscleGroup | null {
   const key = normalizeName(name).toLowerCase();
   if (!key) return kind === "cardio" ? "Other / Cardio" : null;
   if (LIBRARY_MUSCLES[key]) return LIBRARY_MUSCLES[key];
@@ -318,6 +330,20 @@ export function classifyMuscle(
   return null;
 }
 
+export function classifyMuscle(
+  name: string,
+  kind?: string,
+  remembered?: string | null,
+): MuscleGroup | null {
+  if (isSingleArmExtension(name)) return "Triceps";
+  const named = classifyMuscleName(name, kind);
+  if (named && named !== "Other / Cardio" && (!isMuscleGroup(remembered) || remembered === "Other / Cardio")) {
+    return named;
+  }
+  if (isMuscleGroup(remembered)) return remembered;
+  return named;
+}
+
 export function muscleGroupFor(
   name: string,
   kind?: string,
@@ -336,6 +362,7 @@ export function stampSplitMuscles<T extends { name: string; days: { name: string
       ...day,
       exercises: day.exercises.map((exercise) => ({
         ...exercise,
+        kind: isSingleArmExtension(exercise.name) ? "strength" : exercise.kind,
         muscleGroup:
           stampMuscleGroup(exercise.name, exercise.kind, exercise.muscleGroup, day.name) ??
           exercise.muscleGroup ??
