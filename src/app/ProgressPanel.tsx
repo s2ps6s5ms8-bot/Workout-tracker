@@ -7,7 +7,6 @@ import type {
   ProgressSummary,
   WeeklyRecap,
   WeeklyRecapLift,
-  WeeklyRecapLine,
   Workout,
 } from "@/lib/types";
 
@@ -135,17 +134,17 @@ function TrendLine({
   );
 }
 
-function RecapLines({ items }: { items: WeeklyRecapLine[] }) {
-  return (
-    <ul>
-      {items.map((item) => (
-        <li key={item.text}>
-          <span>{item.text}</span>
-          {item.pr ? <span className="pr-badge">PR</span> : null}
-        </li>
-      ))}
-    </ul>
-  );
+function recapTeaser(recap: WeeklyRecap): string {
+  if (!recap.ready) return recap.overall;
+  const progressing = recap.lifts.filter((lift) => lift.status === "progressing").length;
+  const declining = recap.lifts.filter((lift) => lift.status === "declining").length;
+  const held = recap.lifts.filter((lift) => lift.status === "plateaued").length;
+  const parts = [
+    progressing ? `${progressing} progressing` : "",
+    declining ? `${declining} declining` : "",
+    held ? `${held} held` : "",
+  ].filter(Boolean);
+  return parts.join(" · ") || recap.overall;
 }
 
 function muscleStatus(lifts: WeeklyRecapLift[]): ProgressStatus {
@@ -189,7 +188,7 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
                   <span className="recap-lift-name">{lift.name}</span>
                   <span className="recap-lift-change">
                     {lift.change}
-                    {lift.pr ? <span className="pr-badge">PR</span> : null}
+                    {lift.badge ? <span className="pr-badge">{lift.badge}</span> : null}
                   </span>
                   <span className={`recap-flag${lift.working ? " on" : ""}`}>
                     {lift.working ? "Working" : "Not working"}
@@ -273,18 +272,12 @@ export function ProgressPanel({
             </strong>
             {recap.windowNote ? <span>{recap.windowNote}</span> : recap.weekLabel ? <span>{recap.weekLabel}</span> : null}
           </div>
-          <p className="week-recap-overall">{recap.overall}</p>
-          {recap.keepDoing.length > 0 ? (
-            <div className="week-recap-block">
-              <span>Keep doing</span>
-              <RecapLines items={recap.keepDoing} />
-            </div>
-          ) : null}
-          {recap.workOn.length > 0 ? (
-            <div className="week-recap-block">
-              <span>Work on</span>
-              <RecapLines items={recap.workOn} />
-            </div>
+          <p className="week-recap-overall">{recapTeaser(recap)}</p>
+          {recap.ready ? (
+            <span className="recap-see">
+              See full recap
+              <span aria-hidden="true">›</span>
+            </span>
           ) : null}
         </button>
       ) : null}

@@ -180,40 +180,63 @@ function liftChange(current: LiftSession, previous: LiftSession | null): string 
   return `${formatLoad(previous.kind, previous.top, true)} → ${formatLoad(current.kind, current.top, true)}`;
 }
 
-function stallTip(sessions: LiftSession[]): string | null {
-  if (sessions.length < 3) return null;
-  const recent = sessions.slice(-3);
-  const kind = recent[0].kind;
-  const same = recent.every((session) => {
-    const compare = compareTopSets(kind, session.top, recent[0].top);
-    return compare?.direction === "plateau";
-  });
-  const declining =
-    sessions.length >= 3 &&
-    compareTopSets(kind, sessions[sessions.length - 1].top, sessions[sessions.length - 2].top)?.direction === "decline" &&
-    compareTopSets(kind, sessions[sessions.length - 2].top, sessions[sessions.length - 3].top)?.direction === "decline";
-  const last = sessions[sessions.length - 1];
-  const load = formatLoad(kind, last.top, true);
-  if (declining) {
-    const weight = last.top.weightLbs;
-    if (weight && weight > 0) {
+function bestRepsAtWeight(sessions: LiftSession[], weight: number): number | null {
+  let best: number | null = null;
+  for (const session of sessions) {
+    if ((session.top.weightLbs ?? 0) !== weight) continue;
+    const reps = session.top.reps ?? 0;
+    if (reps > 0 && (best === null || reps > best)) best = reps;
+  }
+  return best;
+}
+
+function workingBadge(current: LiftSession, prior: LiftSession | null, earlier: LiftSession[]): string | null {
+  const weight = current.top.weightLbs ?? 0;
+  const reps = current.top.reps ?? 0;
+  const previousBest = priorBestWeight(earlier, current);
+  if (weight > 0 && previousBest !== null && weight > previousBest) return "Weight PR";
+  if (weight > 0 && reps > 0) {
+    const bestReps = bestRepsAtWeight(earlier, weight);
+    if (bestReps !== null && reps > bestReps) return "Rep PR";
+  }
+  if (!prior) return null;
+  const priorWeight = prior.top.weightLbs ?? 0;
+  const priorReps = prior.top.reps ?? 0;
+  if (weight > priorWeight && priorWeight > 0) return `+${Math.round((weight - priorWeight) * 10) / 10} lb`;
+  if (weight === priorWeight && reps > priorReps) return `+${reps - priorReps} reps`;
+  if (current.kind === "cardio") {
+    const currentDistance = current.top.distanceMiles ?? 0;
+    const priorDistance = prior.top.distanceMiles ?? 0;
+    if (currentDistance > priorDistance) return `+${Math.round((currentDistance - priorDistance) * 10) / 10} mi`;
+    const currentMin = Math.round((current.top.durationSeconds ?? 0) / 60);
+    const priorMin = Math.round((prior.top.durationSeconds ?? 0) / 60);
+    if (currentMin > priorMin) return `+${currentMin - priorMin} min`;
+  }
+  if (weight <= 0 && reps > priorReps) return `+${reps - priorReps} reps`;
+  return "Up";
+}
+
+function workOnTip(current: LiftSession, prior: LiftSession | null, status: ProgressStatus): string | null {
+  if (!prior || (status !== "declining" && status !== "plateaued")) return null;
+  const load = formatLoad(current.kind, current.top, true);
+  const before = formatLoad(prior.kind, prior.top, true);
+  if (status === "declining") {
+    const weight = current.top.weightLbs ?? 0;
+    const priorWeight = prior.top.weightLbs ?? 0;
+    if (weight > 0 && priorWeight > weight) {
       const deload = Math.max(5, Math.round((weight * 0.9) / 5) * 5);
-      return `${last.name} dropped twice. Deload to ${deload}×${Math.max(last.top.reps ?? 8, 6)}.`;
+      return `${before} → ${load}. Drop back to ${deload} lb and rebuild.`;
     }
-    return `${last.name} dropped twice. Cut a set and rebuild ${load}.`;
+    if ((current.top.reps ?? 0) < (prior.top.reps ?? 0) && weight === priorWeight) {
+      return `${weight} lb · ${prior.top.reps} → ${current.top.reps} reps. Keep ${weight} lb and get the reps back.`;
+    }
+    return `${before} → ${load}. Repeat ${before} before adding load.`;
   }
-  if (!same) return null;
-  const reps = last.top.reps ?? 0;
-  if (kind !== "cardio" && reps > 0 && reps <= 5) {
-    return `${last.name} held at ${load} for 3 sessions. Add a rep before more weight.`;
-  }
-  if (kind !== "cardio" && reps >= 12) {
-    return `${last.name} held at ${load} for 3 sessions. Add a set.`;
-  }
-  if (kind !== "cardio" && (last.top.weightLbs ?? 0) > 0) {
-    return `${last.name} held at ${load} for 3 sessions. Add 5 lb or one rep.`;
-  }
-  return `${last.name} held at ${load} for 3 sessions. Add a set or check rest.`;
+  const reps = current.top.reps ?? 0;
+  if (current.kind !== "cardio" && reps > 0 && reps <= 5) return `Held at ${load}. Add a rep before more weight.`;
+  if (current.kind !== "cardio" && reps >= 12) return `Held at ${load}. Add a set.`;
+  if (current.kind !== "cardio" && (current.top.weightLbs ?? 0) > 0) return `Held at ${load}. Add 5 lb or one rep.`;
+  return `Held at ${load}. Add a set.`;
 }
 
 function emptyRecap(today: string): WeeklyRecap {
@@ -284,6 +307,7 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     const change = liftChange(current, prior);
     const text = `${current.name} ${change}`;
     const status = prior ? statusFromDirection(decided?.direction ?? null) : "baseline";
+    const working = status === "progressing" || status === "baseline";
     const lift: WeeklyRecapLift = {
       name: current.name,
       muscle: current.muscle === "Other / Cardio" ? "Cardio" : current.muscle,
@@ -291,7 +315,8 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
       change,
       status,
       pr,
-      working: status === "progressing" || status === "baseline",
+      working,
+      badge: working ? workingBadge(current, prior, earlier) : null,
     };
     lifts.push(lift);
     if (current.muscle) {
@@ -308,12 +333,12 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     } else {
       workOn.push({ line, weight: weight + (lift.status === "declining" ? 10 : 0) });
     }
-    const tip = stallTip(sessions);
+    const tip = workOnTip(current, prior, status);
     if (tip) {
       tips.push({
         lift: current.name,
         muscle: current.muscle === "Other / Cardio" ? "Cardio" : current.muscle || "Lift",
-        text: tip.replace(`${current.name} `, ""),
+        text: tip,
       });
     }
   }

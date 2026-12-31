@@ -112,6 +112,7 @@ export type WeeklyRecapLift = {
   status: ProgressStatus;
   pr: boolean;
   working: boolean;
+  badge: string | null;
 };
 
 export type WeeklyRecapTip = {
