@@ -43,6 +43,7 @@ export function TabBar({
   const [dragX, setDragX] = useState<number | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [portal, setPortal] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const activeIndex = Math.max(
     0,
     TABS.findIndex((item) => item.id === tab),
@@ -61,10 +62,15 @@ export function TabBar({
   }, [tab]);
 
   useEffect(() => {
-    let lastY = window.scrollY;
+    const scroller = document.querySelector("[data-app-scroll]");
+    const scrollTarget: HTMLElement | Window = scroller instanceof HTMLElement ? scroller : window;
+    let lastY = scroller instanceof HTMLElement ? scroller.scrollTop : window.scrollY;
     let travel = 0;
+    function currentY() {
+      return scroller instanceof HTMLElement ? scroller.scrollTop : window.scrollY;
+    }
     function onScroll() {
-      const y = window.scrollY;
+      const y = currentY();
       const delta = y - lastY;
       lastY = y;
       if (delta === 0) return;
@@ -83,11 +89,40 @@ export function TabBar({
       const toggle = target.closest("[aria-expanded]");
       if (toggle?.getAttribute("aria-expanded") === "false") setMinimized(true);
     }
-    window.addEventListener("scroll", onScroll, { passive: true });
+    scrollTarget.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("click", onClick);
     return () => {
-      window.removeEventListener("scroll", onScroll);
+      scrollTarget.removeEventListener("scroll", onScroll);
       document.removeEventListener("click", onClick);
+    };
+  }, [portal]);
+
+  useEffect(() => {
+    function isField(target: EventTarget | null) {
+      return target instanceof HTMLElement && target.matches("input, textarea, select");
+    }
+    function syncKeyboard() {
+      const viewport = window.visualViewport;
+      const shrunk = viewport ? window.innerHeight - viewport.height > 120 : false;
+      setKeyboardOpen(isField(document.activeElement) || shrunk);
+    }
+    function onFocusOut() {
+      window.setTimeout(() => {
+        syncKeyboard();
+        window.scrollTo(0, window.scrollY);
+        const scroller = document.querySelector("[data-app-scroll]");
+        if (scroller instanceof HTMLElement) scroller.scrollTop = scroller.scrollTop;
+      }, 0);
+    }
+    document.addEventListener("focusin", syncKeyboard);
+    document.addEventListener("focusout", onFocusOut);
+    window.visualViewport?.addEventListener("resize", syncKeyboard);
+    window.visualViewport?.addEventListener("scroll", syncKeyboard);
+    return () => {
+      document.removeEventListener("focusin", syncKeyboard);
+      document.removeEventListener("focusout", onFocusOut);
+      window.visualViewport?.removeEventListener("resize", syncKeyboard);
+      window.visualViewport?.removeEventListener("scroll", syncKeyboard);
     };
   }, []);
 
@@ -166,7 +201,7 @@ export function TabBar({
       : { transform: `translateX(${dragX}px)`, transition: "none" };
 
   const nav = (
-    <nav className={`nav${minimized ? " minimized" : ""}`} aria-label="Main">
+    <nav className={`nav${minimized ? " minimized" : ""}${keyboardOpen ? " keyboard-open" : ""}`} aria-label="Main">
       <div
         ref={trackRef}
         className={`nav-pill${minimized ? " minimized" : ""}${dragX !== null ? " dragging" : ""}`}
@@ -213,6 +248,7 @@ export function TabBar({
     </nav>
   );
 
-  if (portal && typeof document !== "undefined") return createPortal(nav, document.body);
+  const dock = portal && typeof document !== "undefined" ? document.getElementById("nav-dock") : null;
+  if (dock) return createPortal(nav, dock);
   return nav;
 }

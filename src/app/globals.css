@@ -42,6 +42,18 @@ body {
   color-scheme: dark;
 }
 
+@media (max-width: 799px) {
+  html,
+  body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+}
+
 body {
   font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -67,6 +79,39 @@ button {
 .app {
   min-height: 100dvh;
   padding: calc(12px + var(--safe-top)) 14px calc(var(--nav) + 28px + var(--safe-bottom));
+}
+
+.app-scroll {
+  min-height: 0;
+}
+
+.nav-dock {
+  display: none;
+}
+
+@media (max-width: 799px) {
+  .app {
+    height: 100dvh;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .app-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: calc(12px + var(--safe-top)) 14px 16px;
+  }
+
+  .nav-dock {
+    display: block;
+    flex-shrink: 0;
+  }
 }
 
 .shell {
@@ -535,6 +580,20 @@ textarea {
   pointer-events: none;
   background: transparent;
   border: 0;
+}
+
+@media (max-width: 799px) {
+  .nav {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    padding: 4px 16px calc(12px + var(--safe-bottom));
+  }
+
+  .nav.keyboard-open {
+    display: none;
+  }
 }
 
 .nav-pill {
@@ -2425,6 +2484,10 @@ textarea {
 @media (min-width: 800px) {
   .app {
     padding: 28px 24px 40px;
+  }
+
+  .app-scroll {
+    overflow: visible;
   }
 
   .nav {
