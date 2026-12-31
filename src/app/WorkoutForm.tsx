@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ExerciseGrip, ReorderHint, reorderByKeys, useExerciseReorder } from "./exercise-reorder";
 import { MusclePick } from "./MusclePick";
 import { inferredMuscleForDay, needsMuscleChoice } from "@/lib/muscles";
+import { shouldStartRestTimer } from "@/lib/rest-start";
 import {
   EXERCISE_GROUPS,
   findLibraryExercise,
@@ -103,7 +104,7 @@ export function WorkoutForm({
     const nextSet = exercise.sets.find((item) => !item.completed);
     if (nextSet) {
       updateSet(exercise.key, nextSet.key, { completed: true });
-      onSetCompleted?.();
+      if (shouldStartRestTimer(exercise.sets, nextSet.key)) onSetCompleted?.();
       const remaining = exercise.sets.some((item) => item.key !== nextSet.key && !item.completed);
       if (remaining) return;
     }
@@ -575,7 +576,7 @@ export function WorkoutForm({
                     onClick={() => {
                       const next = !set.completed;
                       updateSet(exercise.key, set.key, { completed: next });
-                      if (next) onSetCompleted?.();
+                      if (next && shouldStartRestTimer(exercise.sets, set.key)) onSetCompleted?.();
                     }}
                   >
                     ✓

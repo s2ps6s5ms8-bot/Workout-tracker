@@ -24,6 +24,7 @@ type SubscriptionRow = {
 const globalPush = globalThis as unknown as {
   restPushTimer?: ReturnType<typeof setInterval>;
   restPushReady?: Promise<void>;
+  restPushTickAt?: number;
 };
 
 function allowedPushEndpoint(endpoint: string): boolean {
@@ -106,14 +107,84 @@ export async function scheduleRestPush(owner: string, fireAt: Date): Promise<voi
     [owner, new Date(when).toISOString(), "Trainz", "Rest done"],
   );
   startRestPushLoop();
+  await recordPushEvent(owner, "schedule", null, new Date(when).toISOString());
 }
 
 export async function cancelRestPush(owner: string): Promise<void> {
   await sql(`delete from rest_pushes where owner = $1`, [owner]);
 }
 
+async function recordPushEvent(
+  owner: string | null,
+  kind: string,
+  status: number | null,
+  detail: string,
+): Promise<void> {
+  await sql(
+    `insert into push_events (id, owner, kind, status, detail) values ($1, $2, $3, $4, $5)`,
+    [crypto.randomUUID(), owner, kind, status, detail.slice(0, 300)],
+  );
+}
+
+function endpointHost(endpoint: string): string {
+  try {
+    return new URL(endpoint).hostname;
+  } catch {
+    return "invalid";
+  }
+}
+
+export async function sendPushToOwner(
+  owner: string,
+  title: string,
+  body: string,
+): Promise<{ host: string; status: number }[]> {
+  await ensureVapid();
+  const subscriptions = await sql<SubscriptionRow>(
+    `select endpoint, p256dh, auth from push_subscriptions where owner = $1`,
+    [owner],
+  );
+  const payload = JSON.stringify({ title, body });
+  const results: { host: string; status: number }[] = [];
+  if (subscriptions.length === 0) {
+    await recordPushEvent(owner, "send", 0, "no subscription");
+    return results;
+  }
+  for (const subscription of subscriptions) {
+    const host = endpointHost(subscription.endpoint);
+    try {
+      const response = await (await pushLib()).sendNotification(
+        {
+          endpoint: subscription.endpoint,
+          keys: { p256dh: subscription.p256dh, auth: subscription.auth },
+        },
+        payload,
+        { TTL: 120, urgency: "high" },
+      );
+      const status = Number(response.statusCode ?? 0);
+      results.push({ host, status });
+      await recordPushEvent(owner, "send", status, host);
+      console.log("rest-push", host, status);
+    } catch (error) {
+      const status = typeof error === "object" && error && "statusCode" in error ? Number(error.statusCode) : 0;
+      results.push({ host, status });
+      await recordPushEvent(owner, "send", status, host);
+      console.log("rest-push", host, status);
+      if (status === 404 || status === 410) {
+        await sql(`delete from push_subscriptions where owner = $1 and endpoint = $2`, [owner, subscription.endpoint]);
+      }
+    }
+  }
+  return results;
+}
+
 async function sendDueRestPushes(): Promise<void> {
   await ensureVapid();
+  const now = Date.now();
+  if (!globalPush.restPushTickAt || now - globalPush.restPushTickAt > 30_000) {
+    globalPush.restPushTickAt = now;
+    await recordPushEvent(null, "tick", null, "loop");
+  }
   const due = await sql<PushRow>(
     `select owner, fire_at, title, body
      from rest_pushes
@@ -129,31 +200,44 @@ async function sendDueRestPushes(): Promise<void> {
       [row.owner],
     );
     if (claimed.length === 0) continue;
-    const subscriptions = await sql<SubscriptionRow>(
-      `select endpoint, p256dh, auth from push_subscriptions where owner = $1`,
-      [row.owner],
-    );
-    const payload = JSON.stringify({ title: row.title, body: row.body });
-    for (const subscription of subscriptions) {
-      try {
-        await (await pushLib()).sendNotification(
-          {
-            endpoint: subscription.endpoint,
-            keys: { p256dh: subscription.p256dh, auth: subscription.auth },
-          },
-          payload,
-        );
-      } catch (error) {
-        const status = typeof error === "object" && error && "statusCode" in error ? Number(error.statusCode) : 0;
-        if (status === 404 || status === 410) {
-          await sql(`delete from push_subscriptions where owner = $1 and endpoint = $2`, [
-            row.owner,
-            subscription.endpoint,
-          ]);
-        }
-      }
-    }
+    await sendPushToOwner(row.owner, row.title, row.body);
   }
+}
+
+export async function pushStatus(owner: string): Promise<{
+  vapidPublicKey: string;
+  subscriptions: number;
+  pendingFireAt: string | null;
+  lastSendStatus: number | null;
+  lastTickAt: string | null;
+}> {
+  const vapidPublicKey = await vapidPublicKeyValue();
+  const subscriptions = await sql<{ count: string }>(
+    `select count(*)::text as count from push_subscriptions where owner = $1`,
+    [owner],
+  );
+  const pending = await sql<{ fire_at: string | Date }>(
+    `select fire_at from rest_pushes where owner = $1 and sent_at is null`,
+    [owner],
+  );
+  const lastSend = await sql<{ status: number | null }>(
+    `select status from push_events where owner = $1 and kind = 'send' order by created_at desc limit 1`,
+    [owner],
+  );
+  const lastTick = await sql<{ created_at: string | Date }>(
+    `select created_at from push_events where kind = 'tick' order by created_at desc limit 1`,
+  );
+  return {
+    vapidPublicKey,
+    subscriptions: Number(subscriptions[0]?.count ?? 0),
+    pendingFireAt: pending[0] ? new Date(pending[0].fire_at).toISOString() : null,
+    lastSendStatus: lastSend[0]?.status ?? null,
+    lastTickAt: lastTick[0] ? new Date(lastTick[0].created_at).toISOString() : null,
+  };
+}
+
+async function vapidPublicKeyValue(): Promise<string> {
+  return vapidPublicKey();
 }
 
 export function startRestPushLoop(): void {

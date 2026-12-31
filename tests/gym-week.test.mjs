@@ -28,6 +28,7 @@ const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts
 const { dateForWeekday } = await import("../src/lib/dates.ts");
 const { compareTopSets, activeSplitExerciseNames } = await import("../src/lib/progression.ts");
 const { buildWeeklyRecap } = await import("../src/lib/weekly-recap.ts");
+const { shouldStartRestTimer } = await import("../src/lib/rest-start.ts");
 
 test("side delt flies classify as Shoulders, not Cardio", () => {
   assert.equal(classifyMuscle("side delt flies", "strength"), "Shoulders");
@@ -392,6 +393,19 @@ test("working lifts label a weight PR, a rep PR, or the gain", () => {
   assert.equal(recap.lifts.find((lift) => lift.name === "Bench Press")?.badge, "Weight PR");
   assert.equal(recap.lifts.find((lift) => lift.name === "Barbell Curl")?.badge, "Rep PR");
   assert.equal(recap.lifts.find((lift) => lift.name === "Squat")?.badge, "Weight PR");
+});
+
+test("checking the last set does not start rest, earlier sets do", () => {
+  const sets = [{ key: "a" }, { key: "b" }, { key: "c" }];
+  assert.equal(shouldStartRestTimer(sets, "a"), true);
+  assert.equal(shouldStartRestTimer(sets, "b"), true);
+  assert.equal(shouldStartRestTimer(sets, "c"), false);
+  const added = [...sets, { key: "d" }];
+  assert.equal(shouldStartRestTimer(added, "c"), true);
+  assert.equal(shouldStartRestTimer(added, "d"), false);
+  const removed = sets.slice(0, 2);
+  assert.equal(shouldStartRestTimer(removed, "b"), false);
+  assert.equal(shouldStartRestTimer([{ key: "only" }], "only"), false);
 });
 
 test("removing a split exercise drops it from current progress names", () => {
