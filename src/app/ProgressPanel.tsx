@@ -168,6 +168,7 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
           ‹ Progress
         </button>
       </div>
+      <div className="recap-page-scroll">
       <div className="recap-page-head">
         <strong>Weekly recap</strong>
         <span>{recap.windowNote}</span>
@@ -215,6 +216,7 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
           </ul>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }
