@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 
 export type AppTab = "log" | "splits" | "progress";
 
@@ -24,15 +25,11 @@ export function TabBar({
   tab,
   logLabel,
   progressNotice = false,
-  minimized = false,
-  onExpand,
   onChange,
 }: {
   tab: AppTab;
   logLabel: string;
   progressNotice?: boolean;
-  minimized?: boolean;
-  onExpand?: () => void;
   onChange: (tab: AppTab) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -44,10 +41,55 @@ export function TabBar({
     ignoreClickUntil: 0,
   });
   const [dragX, setDragX] = useState<number | null>(null);
+  const [minimized, setMinimized] = useState(false);
+  const [portal, setPortal] = useState(false);
   const activeIndex = Math.max(
     0,
     TABS.findIndex((item) => item.id === tab),
   );
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 799px)");
+    const sync = () => setPortal(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+
+  useEffect(() => {
+    setMinimized(false);
+  }, [tab]);
+
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let travel = 0;
+    function onScroll() {
+      const y = window.scrollY;
+      const delta = y - lastY;
+      lastY = y;
+      if (delta === 0) return;
+      travel = Math.sign(delta) === Math.sign(travel) || travel === 0 ? travel + delta : delta;
+      if (travel > 36 && y > 48) {
+        setMinimized(true);
+        travel = 0;
+      } else if (travel < -28) {
+        setMinimized(false);
+        travel = 0;
+      }
+    }
+    function onClick(event: MouseEvent) {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const toggle = target.closest("[aria-expanded]");
+      if (toggle?.getAttribute("aria-expanded") === "false") setMinimized(true);
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("click", onClick);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      document.removeEventListener("click", onClick);
+    };
+  }, []);
 
   function readBox(): HitBox | null {
     const track = trackRef.current;
@@ -72,7 +114,7 @@ export function TabBar({
 
   function selectIndex(index: number) {
     const next = TABS[index];
-    if (next) onChange(next.id);
+    if (next && next.id !== tab) onChange(next.id);
   }
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
@@ -80,13 +122,16 @@ export function TabBar({
     const track = trackRef.current;
     if (!track) return;
     track.setPointerCapture(event.pointerId);
+    const box = readBox();
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       moved: false,
-      box: readBox(),
-      ignoreClickUntil: dragRef.current.ignoreClickUntil,
+      box,
+      ignoreClickUntil: Date.now() + 700,
     };
+    selectIndex(indexFromClientX(event.clientX, box));
+    setMinimized(false);
   }
 
   function onPointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -102,13 +147,13 @@ export function TabBar({
     const drag = dragRef.current;
     if (drag.pointerId !== event.pointerId) return;
     selectIndex(indexFromClientX(event.clientX, drag.box));
-    if (minimized) onExpand?.();
+    setMinimized(false);
     dragRef.current = {
       pointerId: -1,
       startX: 0,
       moved: false,
       box: null,
-      ignoreClickUntil: Date.now() + 500,
+      ignoreClickUntil: Date.now() + 700,
     };
     setDragX(null);
     const track = trackRef.current;
@@ -120,7 +165,7 @@ export function TabBar({
       ? { transform: `translateX(${activeIndex * 100}%)` }
       : { transform: `translateX(${dragX}px)`, transition: "none" };
 
-  return (
+  const nav = (
     <nav className={`nav${minimized ? " minimized" : ""}`} aria-label="Main">
       <div
         ref={trackRef}
@@ -147,6 +192,7 @@ export function TabBar({
               onClick={() => {
                 if (Date.now() < dragRef.current.ignoreClickUntil) return;
                 onChange(item.id);
+                setMinimized(false);
               }}
               onKeyDown={(event) => {
                 if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
@@ -166,4 +212,7 @@ export function TabBar({
       </div>
     </nav>
   );
+
+  if (portal && typeof document !== "undefined") return createPortal(nav, document.body);
+  return nav;
 }
