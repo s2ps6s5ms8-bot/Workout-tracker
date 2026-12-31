@@ -53,12 +53,31 @@ async function subscribeForRestPush(): Promise<boolean> {
   return saved.ok;
 }
 
+function shortTime(value: string | null | undefined): string {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" });
+}
+
 async function sendTestPush(): Promise<string> {
   const response = await fetch("/api/push/test", { method: "POST" });
-  if (!response.ok) return "Test failed";
-  const body = (await response.json()) as { results?: { status: number }[] };
-  const status = body.results?.[0]?.status;
-  return status ? `Push ${status}` : "No subscription";
+  const statusBody = await fetch("/api/push/status", { cache: "no-store" });
+  const status = statusBody.ok
+    ? ((await statusBody.json()) as {
+        scheduledAt?: string | null;
+        dueAt?: string | null;
+        sentAt?: string | null;
+        lastSendStatus?: number | null;
+        lastError?: string | null;
+      })
+    : null;
+  const push = response.ok
+    ? ((await response.json()) as { results?: { status: number }[] }).results?.[0]?.status
+    : null;
+  const test = push ? `Push ${push}` : response.ok ? "No subscription" : "Test failed";
+  if (!status) return test;
+  return `${test} · sched ${shortTime(status.scheduledAt)} · due ${shortTime(status.dueAt)} · sent ${shortTime(status.sentAt)} · ${status.lastSendStatus ?? status.lastError ?? "—"}`;
 }
 
 async function scheduleRestPush(endsAt: number): Promise<void> {
