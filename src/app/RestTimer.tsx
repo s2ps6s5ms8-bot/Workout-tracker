@@ -53,8 +53,17 @@ async function subscribeForRestPush(): Promise<boolean> {
   return saved.ok;
 }
 
+async function sendTestPush(): Promise<string> {
+  const response = await fetch("/api/push/test", { method: "POST" });
+  if (!response.ok) return "Test failed";
+  const body = (await response.json()) as { results?: { status: number }[] };
+  const status = body.results?.[0]?.status;
+  return status ? `Push ${status}` : "No subscription";
+}
+
 async function scheduleRestPush(endsAt: number): Promise<void> {
   if (typeof window === "undefined" || Notification.permission !== "granted") return;
+  await subscribeForRestPush().catch(() => false);
   await fetch("/api/rest-push", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -72,6 +81,8 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
   const [done, setDone] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
+  const [testNote, setTestNote] = useState<string | null>(null);
+  const pressTimer = useRef<number | null>(null);
   const [restSeconds, setRestSeconds] = useState(DEFAULT_REST);
   const [remainingMs, setRemainingMs] = useState(DEFAULT_REST * 1000);
   const [durationMs, setDurationMs] = useState(DEFAULT_REST * 1000);
@@ -84,12 +95,12 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
     doneTimer.current = null;
   }
 
-  function hide() {
+  function hide(cancelPush = true) {
     clearDoneTimer();
     setVisible(false);
     setDone(false);
     setPresetsOpen(false);
-    void cancelRestPush();
+    if (cancelPush) void cancelRestPush();
   }
 
   function begin(seconds: number) {
@@ -123,7 +134,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
       // Vibration is optional and may be blocked.
     }
     clearDoneTimer();
-    doneTimer.current = window.setTimeout(() => hide(), 1500);
+    doneTimer.current = window.setTimeout(() => hide(false), 1500);
   }
 
   useEffect(() => {
@@ -231,7 +242,21 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
           role="status"
           aria-live="polite"
           onClick={() => {
-            if (done) hide();
+            if (done) hide(false);
+          }}
+          onPointerDown={() => {
+            if (pressTimer.current) window.clearTimeout(pressTimer.current);
+            pressTimer.current = window.setTimeout(() => {
+              void sendTestPush().then((note) => setTestNote(note));
+            }, 650);
+          }}
+          onPointerUp={() => {
+            if (pressTimer.current) window.clearTimeout(pressTimer.current);
+            pressTimer.current = null;
+          }}
+          onPointerCancel={() => {
+            if (pressTimer.current) window.clearTimeout(pressTimer.current);
+            pressTimer.current = null;
           }}
         >
           {done ? (
@@ -265,7 +290,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
               </button>
             </>
           )}
-          <button type="button" className="rest-dismiss" aria-label="Dismiss rest timer" onClick={hide}>
+          <button type="button" className="rest-dismiss" aria-label="Dismiss rest timer" onClick={() => hide(true)}>
             ✕
           </button>
           {presetsOpen && !done ? (
@@ -285,6 +310,7 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
           <span className="rest-progress" style={{ width: `${done ? 100 : progress * 100}%` }} />
         </div>
       ) : null}
+      {testNote ? <span className="rest-test-note">{testNote}</span> : null}
     </div>
   );
 }
