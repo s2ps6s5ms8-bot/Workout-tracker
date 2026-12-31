@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { inferredMuscleForDay, isMuscleGroup } from "./muscles";
+import { inferredMuscleForDay, isMuscleGroup, isSingleArmExtension } from "./muscles";
 import { rememberedMuscleGroups } from "./saved-names";
 import { listSplits } from "./splits";
 
@@ -35,10 +35,12 @@ export async function refileOwnerExercises(owner: string): Promise<number> {
     const dayName =
       dayNames.find((name) => name.trim().toLowerCase() === row.workout_title.trim().toLowerCase()) ??
       row.workout_title;
-    const classified = inferredMuscleForDay(row.name, row.kind, rememberedGroup, dayName);
+    const classified = isSingleArmExtension(row.name)
+      ? "Triceps"
+      : inferredMuscleForDay(row.name, row.kind, rememberedGroup, dayName);
     const hasLiftNumbers = Number(row.weight_lbs ?? 0) > 0 || Number(row.reps ?? 0) > 0;
     const nextKind =
-      classified && classified !== "Other / Cardio" && hasLiftNumbers
+      classified && classified !== "Other / Cardio" && (hasLiftNumbers || isSingleArmExtension(row.name))
         ? "strength"
         : row.kind === "cardio"
           ? "cardio"
@@ -64,12 +66,30 @@ export async function refileOwnerExercises(owner: string): Promise<number> {
   );
   for (const row of splitRows) {
     const rememberedGroup = remembered.get(row.name.trim().toLowerCase()) ?? row.muscle_group;
-    const nextGroup = inferredMuscleForDay(row.name, row.kind, rememberedGroup, row.day_name);
+    const nextGroup = isSingleArmExtension(row.name)
+      ? "Triceps"
+      : inferredMuscleForDay(row.name, row.kind, rememberedGroup, row.day_name);
     if (!nextGroup || row.muscle_group === nextGroup) continue;
     await sql(`update split_exercises set muscle_group = $3 where owner = $1 and id = $2`, [
       owner,
       row.id,
       nextGroup,
+    ]);
+    if (isSingleArmExtension(row.name) && row.kind !== "strength") {
+      await sql(`update split_exercises set kind = 'strength' where owner = $1 and id = $2`, [owner, row.id]);
+    }
+  }
+
+  const savedRows = await sql<{ id: string; name: string; kind: string; muscle_group: string | null }>(
+    `select id, name, kind, muscle_group from saved_exercises where owner = $1`,
+    [owner],
+  );
+  for (const row of savedRows) {
+    if (!isSingleArmExtension(row.name)) continue;
+    if (row.muscle_group === "Triceps" && row.kind === "strength") continue;
+    await sql(`update saved_exercises set kind = 'strength', muscle_group = 'Triceps' where owner = $1 and id = $2`, [
+      owner,
+      row.id,
     ]);
   }
 

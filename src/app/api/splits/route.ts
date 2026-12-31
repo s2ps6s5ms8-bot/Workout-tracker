@@ -1,4 +1,5 @@
 import { error, json, ownerKey, requireViewer } from "@/lib/http";
+import { refileOwnerExercises } from "@/lib/refile";
 import { rememberWorkoutNames } from "@/lib/saved-names";
 import { createSplit, listSplits } from "@/lib/splits";
 import { stampSplitMuscles } from "@/lib/muscles";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const identity = await requireViewer(request);
   if (identity instanceof Response) return identity;
-  const splits = await listSplits(ownerKey(identity));
+  const owner = ownerKey(identity);
+  await refileOwnerExercises(owner);
+  const splits = await listSplits(owner);
   return json({ splits });
 }
 

@@ -23,7 +23,7 @@ register(
   pathToFileURL("./"),
 );
 
-const { classifyMuscle, muscleGroupFor, musclesForDayName, inferredMuscleForDay, needsMuscleChoice } = await import("../src/lib/muscles.ts");
+const { classifyMuscle, muscleGroupFor, musclesForDayName, inferredMuscleForDay, needsMuscleChoice, isSingleArmExtension } = await import("../src/lib/muscles.ts");
 const { draftFromSplitDay, hydrateSplitDay } = await import("../src/app/draft.ts");
 const { dateForWeekday } = await import("../src/lib/dates.ts");
 const { compareTopSets, activeSplitExerciseNames } = await import("../src/lib/progression.ts");
@@ -70,6 +70,34 @@ test("fuzzy and alias matching catches common gym names", () => {
   assert.equal(muscleGroupFor("laterl raise", "strength"), "Shoulders");
   assert.equal(muscleGroupFor("pec deck", "strength"), "Chest");
   assert.equal(muscleGroupFor("rdl", "strength"), "Legs");
+});
+
+test("single arm extensions classify as Triceps and stay there", () => {
+  for (const name of [
+    "Single arm extension",
+    "Single arm extensions",
+    "single-arm extension",
+    "single-arm extensions",
+    "One arm extension",
+  ]) {
+    assert.equal(isSingleArmExtension(name), true);
+    assert.equal(classifyMuscle(name, "strength"), "Triceps");
+    assert.equal(classifyMuscle(name, "cardio", "Other / Cardio"), "Triceps");
+    assert.equal(muscleGroupFor(name, "strength", null, "Arms"), "Triceps");
+    assert.equal(inferredMuscleForDay(name, "strength", "Other / Cardio", "Arms"), "Triceps");
+  }
+});
+
+test("extension names stay with the right muscle", () => {
+  assert.equal(muscleGroupFor("overhead extension", "strength"), "Triceps");
+  assert.equal(muscleGroupFor("cable extension", "strength"), "Triceps");
+  assert.equal(muscleGroupFor("cable extensions", "strength"), "Triceps");
+  assert.equal(muscleGroupFor("skull crusher", "strength"), "Triceps");
+  assert.equal(muscleGroupFor("skull crushers", "strength"), "Triceps");
+  assert.equal(muscleGroupFor("leg extension", "strength"), "Legs");
+  assert.equal(muscleGroupFor("back extension", "strength"), "Back");
+  assert.equal(classifyMuscle("leg extension", "strength", "Other / Cardio"), "Legs");
+  assert.equal(classifyMuscle("back extension", "strength", "Other / Cardio"), "Back");
 });
 
 test("Log uses the latest saved weight and reps for each set", () => {
