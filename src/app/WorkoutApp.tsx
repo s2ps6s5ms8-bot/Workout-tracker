@@ -973,6 +973,7 @@ export function WorkoutApp() {
               progress={progress}
               workouts={workouts}
               recapNew={recapNew}
+              active={tab === "progress"}
               onRecapViewed={markRecapViewed}
               formatDate={formatDate}
               formatSet={formatHistorySet}

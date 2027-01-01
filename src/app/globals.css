@@ -1594,29 +1594,16 @@ textarea {
 }
 
 @media (max-width: 799px) {
-  .app-scroll:has(.recap-page) {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-
-  .app-scroll:has(.recap-page) .shell,
-  .app-scroll:has(.recap-page) .shell > div:not([hidden]) {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .app-scroll:has(.recap-page) .topbar {
-    display: none;
-  }
-
   .recap-page {
-    flex: 1;
-    min-height: 0;
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: var(--tab-dock, 88px);
+    z-index: 12;
     gap: 0;
-    padding-bottom: 0;
+    padding: calc(8px + var(--safe-top)) 14px 0;
+    background: var(--bg);
   }
 
   .recap-page-bar {
