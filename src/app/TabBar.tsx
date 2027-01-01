@@ -58,6 +58,17 @@ export function TabBar({
   }, []);
 
   useEffect(() => {
+    const dock = document.getElementById("nav-dock");
+    const app = document.querySelector(".app");
+    if (!(dock instanceof HTMLElement) || !(app instanceof HTMLElement)) return;
+    const sync = () => app.style.setProperty("--tab-dock", `${Math.round(dock.getBoundingClientRect().height)}px`);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, [portal, keyboardOpen, minimized]);
+
+  useEffect(() => {
     setMinimized(false);
   }, [tab]);
 

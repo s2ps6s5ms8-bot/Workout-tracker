@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type {
   ExerciseProgress,
   ProgressStatus,
@@ -157,11 +158,24 @@ function muscleStatus(lifts: WeeklyRecapLift[]): ProgressStatus {
 }
 
 function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const phone = window.matchMedia("(max-width: 799px)");
+    const sync = () => {
+      const app = document.querySelector(".app");
+      setHost(phone.matches && app instanceof HTMLElement ? app : null);
+    };
+    sync();
+    phone.addEventListener("change", sync);
+    return () => phone.removeEventListener("change", sync);
+  }, []);
+
   const groups = [...new Set(recap.lifts.map((lift) => lift.muscle).filter(Boolean))].map((name) => ({
     name,
     lifts: recap.lifts.filter((lift) => lift.muscle === name),
   }));
-  return (
+  const page = (
     <div className="recap-page" role="dialog" aria-label="Weekly recap">
       <div className="recap-page-bar">
         <button type="button" className="recap-back" onClick={onClose}>
@@ -219,12 +233,14 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
       </div>
     </div>
   );
+  return host ? createPortal(page, host) : page;
 }
 
 export function ProgressPanel({
   progress,
   workouts,
   recapNew = false,
+  active = true,
   onRecapViewed,
   formatDate,
   formatSet,
@@ -235,6 +251,7 @@ export function ProgressPanel({
   progress: ProgressSummary | null;
   workouts: Workout[];
   recapNew?: boolean;
+  active?: boolean;
   onRecapViewed?: () => void;
   formatDate: (iso: string) => string;
   formatSet: (
@@ -250,6 +267,26 @@ export function ProgressPanel({
   const [recapOpen, setRecapOpen] = useState(false);
   const groups = progress?.muscleGroups ?? [];
   const recap = progress?.weeklyRecap ?? null;
+
+  useEffect(() => {
+    if (!active) setRecapOpen(false);
+  }, [active]);
+
+  useEffect(() => {
+    function closeRecap() {
+      setRecapOpen(false);
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") closeRecap();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", closeRecap);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", closeRecap);
+      closeRecap();
+    };
+  }, []);
 
   if (recapOpen && recap?.ready) {
     return <RecapPage recap={recap} onClose={() => setRecapOpen(false)} />;

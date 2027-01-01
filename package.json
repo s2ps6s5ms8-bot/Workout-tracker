@@ -7,7 +7,7 @@
     "build": "next build && node scripts/migrate.mjs",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/gym-week.test.mjs"
+    "test": "node --experimental-strip-types --test tests/gym-week.test.mjs tests/recap-tabs.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
