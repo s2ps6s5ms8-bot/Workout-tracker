@@ -1,6 +1,6 @@
 import { addDays, mondayOfWeek } from "./dates";
 import { MUSCLE_GROUPS, muscleGroupFor } from "./muscles";
-import { compareTopSets, topWorkingSet, type TopSet } from "./progression";
+import { activeSplitExerciseNames, compareTopSets, topWorkingSet, type TopSet } from "./progression";
 import type {
   ExerciseKind,
   ProgressStatus,
@@ -83,15 +83,10 @@ function scheduledSessions(split: Split | null): number | null {
   return split.days.reduce((sum, day) => sum + day.weekdays.length, 0);
 }
 
-function splitDays(split: Split | null) {
-  if (!split) return [];
-  const scheduled = split.days.filter((day) => day.weekdays.length > 0);
-  return scheduled.length > 0 ? scheduled : split.days;
-}
-
 function splitMuscles(split: Split | null): string[] {
   const names = new Set<string>();
-  for (const day of splitDays(split)) {
+  if (!split) return [];
+  for (const day of split.days) {
     for (const exercise of day.exercises) {
       const group = muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup, day.name);
       if (group) names.add(group);
@@ -100,24 +95,15 @@ function splitMuscles(split: Split | null): string[] {
   return [...names];
 }
 
-function plannedLiftForMuscle(split: Split | null, muscle: string): { exercise: string; day: string } | null {
-  for (const day of splitDays(split)) {
-    for (const exercise of day.exercises) {
-      if (muscleGroupFor(exercise.name, exercise.kind, exercise.muscleGroup, day.name) === muscle) {
-        return { exercise: exercise.name, day: day.name };
-      }
-    }
-  }
-  return null;
-}
-
-function sessionsThrough(workouts: Workout[], end: string): Map<string, LiftSession[]> {
+function sessionsThrough(workouts: Workout[], end: string, allowed: Set<string> | null): Map<string, LiftSession[]> {
   const byName = new Map<string, LiftSession[]>();
   const ordered = [...workouts]
     .filter((workout) => workout.workoutDate <= end)
     .sort((a, b) => a.workoutDate.localeCompare(b.workoutDate) || a.createdAt.localeCompare(b.createdAt));
   for (const workout of ordered) {
     for (const exercise of workout.exercises) {
+      const keyName = exercise.name.trim().toLowerCase();
+      if (allowed && !allowed.has(keyName)) continue;
       const top = topWorkingSet(exercise.kind, exercise.sets);
       if (!top) continue;
       const key = exercise.name.toLowerCase();
@@ -216,6 +202,19 @@ function workingBadge(current: LiftSession, prior: LiftSession | null, earlier: 
   return "Up";
 }
 
+function stallSessions(sessions: LiftSession[], current: LiftSession): number {
+  const index = sessions.findIndex(
+    (session) => session.date === current.date && session.createdAt === current.createdAt,
+  );
+  let stall = 0;
+  for (let cursor = index; cursor > 0; cursor -= 1) {
+    const compare = compareTopSets(sessions[cursor].kind, sessions[cursor].top, sessions[cursor - 1].top);
+    if (!compare || compare.direction === "progress") break;
+    stall += 1;
+  }
+  return stall;
+}
+
 function workOnTip(current: LiftSession, prior: LiftSession | null, status: ProgressStatus): string | null {
   if (!prior || (status !== "declining" && status !== "plateaued")) return null;
   const load = formatLoad(current.kind, current.top, true);
@@ -271,23 +270,15 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   const logged = weekWorkouts.length;
   const weekLabel = formatWeekRange(window.weekStart, window.weekEnd);
   const prevLabel = formatWeekRange(window.prevStart, window.prevEnd);
-  const byLift = sessionsThrough(workouts, window.weekEnd);
+  const allowed = activeSplitExerciseNames(split);
+  const byLift = sessionsThrough(workouts, window.weekEnd, allowed);
 
   const planned = new Set(splitMuscles(split));
-  const trained = new Set<string>();
-  const trainedBefore = new Set<string>();
-  for (const sessions of byLift.values()) {
-    for (const session of sessions) {
-      if (!session.muscle) continue;
-      if (inRange(session.date, window.weekStart, window.weekEnd)) trained.add(session.muscle);
-      else trainedBefore.add(session.muscle);
-    }
-  }
 
   const lifts: WeeklyRecapLift[] = [];
   const keepDoing: { line: WeeklyRecapLine; weight: number }[] = [];
   const workOn: { line: WeeklyRecapLine; weight: number }[] = [];
-  const tips: WeeklyRecapTip[] = [];
+  const tips: (WeeklyRecapTip & { rank: number; stall: number })[] = [];
   const muscleBuckets = new Map<string, WeeklyRecapLift[]>();
 
   for (const sessions of byLift.values()) {
@@ -339,6 +330,8 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
         lift: current.name,
         muscle: current.muscle === "Other / Cardio" ? "Cardio" : current.muscle || "Lift",
         text: tip,
+        rank: status === "declining" ? 0 : 1,
+        stall: stallSessions(sessions, current),
       });
     }
   }
@@ -347,20 +340,19 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
   const muscles: WeeklyRecapMuscle[] = [];
   for (const name of muscleNames) {
     const bucket = muscleBuckets.get(name) ?? [];
-    const relevant = planned.has(name) || trained.has(name) || trainedBefore.has(name);
-    if (!relevant) continue;
+    const inSplit = planned.has(name);
+    if (split ? !inSplit : bucket.length === 0) continue;
     if (bucket.length === 0) {
-      const plannedLift = plannedLiftForMuscle(split, name);
-      if (planned.has(name) || trainedBefore.has(name)) {
-        const text = plannedLift ? `${name}: no sets. Add ${plannedLift.exercise}.` : `${name}: no sets.`;
-        workOn.push({ line: { text, pr: false }, weight: 100 });
-        muscles.push({ name, note: "no sets", status: "declining" });
-        tips.push({
-          lift: plannedLift?.exercise ?? name,
-          muscle: name === "Other / Cardio" ? "Cardio" : name,
-          text: plannedLift ? `Missed. Add ${plannedLift.exercise}.` : "Missed.",
-        });
-      }
+      if (!inSplit) continue;
+      const label = name === "Other / Cardio" ? "Cardio" : name;
+      muscles.push({ name: label, note: "not trained", status: "none" });
+      tips.push({
+        lift: label,
+        muscle: label,
+        text: `${label} wasn't trained this week.`,
+        rank: 2,
+        stall: 0,
+      });
       continue;
     }
     const declining = bucket.filter((lift) => lift.status === "declining").length;
@@ -412,6 +404,9 @@ export function buildWeeklyRecap(workouts: Workout[], split: Split | null, today
     records: records.slice(0, 4),
     muscles,
     lifts: lifts.sort((a, b) => a.muscle.localeCompare(b.muscle) || a.name.localeCompare(b.name)),
-    tips: tips.filter((tip, index, list) => list.findIndex((item) => item.lift === tip.lift && item.text === tip.text) === index).slice(0, 6),
+    tips: tips
+      .filter((tip, index, list) => list.findIndex((item) => item.lift === tip.lift && item.text === tip.text) === index)
+      .sort((a, b) => a.rank - b.rank || b.stall - a.stall || a.lift.localeCompare(b.lift))
+      .map(({ lift, muscle, text }) => ({ lift, muscle, text })),
   };
 }

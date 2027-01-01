@@ -159,6 +159,7 @@ function muscleStatus(lifts: WeeklyRecapLift[]): ProgressStatus {
 
 function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [moreTips, setMoreTips] = useState(false);
 
   useEffect(() => {
     const phone = window.matchMedia("(max-width: 799px)");
@@ -171,10 +172,13 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
     return () => phone.removeEventListener("change", sync);
   }, []);
 
-  const groups = [...new Set(recap.lifts.map((lift) => lift.muscle).filter(Boolean))].map((name) => ({
-    name,
-    lifts: recap.lifts.filter((lift) => lift.muscle === name),
+  const groups = recap.muscles.map((muscle) => ({
+    name: muscle.name,
+    status: muscle.status,
+    lifts: recap.lifts.filter((lift) => lift.muscle === muscle.name),
   }));
+  const visibleTips = recap.tips.slice(0, 4);
+  const extraTips = recap.tips.slice(4);
   const page = (
     <div className="recap-page" role="dialog" aria-label="Weekly recap">
       <div className="recap-page-bar">
@@ -190,27 +194,30 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
       <p className="week-recap-overall">{recap.overall}</p>
 
       {groups.map((group) => {
-        const status = muscleStatus(group.lifts);
+        const status = group.lifts.length === 0 ? group.status : muscleStatus(group.lifts);
+        const label = group.lifts.length === 0 && status === "none" ? "Not trained" : statusLabel(status);
         return (
           <section className="recap-muscle" key={group.name}>
             <div className="recap-muscle-head">
               <strong>{group.name}</strong>
-              <span className={`status-pill ${status}`}>{statusLabel(status)}</span>
+              <span className={`status-pill ${status}`}>{label}</span>
             </div>
-            <ul>
-              {group.lifts.map((lift) => (
-                <li key={lift.name}>
-                  <span className="recap-lift-name">{lift.name}</span>
-                  <span className="recap-lift-change">
-                    {lift.change}
-                    {lift.badge ? <span className="pr-badge">{lift.badge}</span> : null}
-                  </span>
-                  <span className={`recap-flag${lift.working ? " on" : ""}`}>
-                    {lift.working ? "Working" : "Not working"}
-                  </span>
-                </li>
-              ))}
-            </ul>
+            {group.lifts.length > 0 ? (
+              <ul>
+                {group.lifts.map((lift) => (
+                  <li key={lift.name}>
+                    <span className="recap-lift-name">{lift.name}</span>
+                    <span className="recap-lift-change">
+                      {lift.change}
+                      {lift.badge ? <span className="pr-badge">{lift.badge}</span> : null}
+                    </span>
+                    <span className={`recap-flag${lift.working ? " on" : ""}`}>
+                      {lift.working ? "Working" : "Not working"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
         );
       })}
@@ -219,7 +226,7 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
         <div className="week-recap-block recap-tips">
           <span>Tips</span>
           <ul>
-            {recap.tips.map((tip) => (
+            {(moreTips ? recap.tips : visibleTips).map((tip) => (
               <li key={`${tip.muscle}-${tip.lift}-${tip.text}`}>
                 <strong>
                   {tip.lift} · {tip.muscle}
@@ -228,6 +235,11 @@ function RecapPage({ recap, onClose }: { recap: WeeklyRecap; onClose: () => void
               </li>
             ))}
           </ul>
+          {extraTips.length > 0 ? (
+            <button type="button" className="recap-more-tips" onClick={() => setMoreTips((open) => !open)}>
+              {moreTips ? "Fewer tips" : `More tips (${extraTips.length})`}
+            </button>
+          ) : null}
         </div>
       ) : null}
       </div>

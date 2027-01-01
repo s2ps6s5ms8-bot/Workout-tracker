@@ -1736,6 +1736,17 @@ textarea {
   text-transform: none;
 }
 
+.recap-more-tips {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
 .trend-block {
   display: flex;
   flex-direction: column;
