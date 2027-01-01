@@ -408,6 +408,91 @@ test("weekly recap lists a held lift and a drop under work on", () => {
   assert.match(tipText, /45/);
 });
 
+function splitWith(days) {
+  return {
+    id: "split",
+    name: "Split",
+    isActive: true,
+    createdAt: "",
+    updatedAt: "",
+    days: days.map((day, index) => ({
+      id: `day-${index}`,
+      name: day.name,
+      weekdays: day.weekdays ?? [1],
+      exercises: day.exercises.map((name, exerciseIndex) => ({
+        id: `ex-${index}-${exerciseIndex}`,
+        name,
+        kind: "strength",
+        muscleGroup: day.muscle ?? null,
+        sets: [],
+      })),
+    })),
+  };
+}
+
+test("weekly recap keeps a tip for every work-on lift", () => {
+  const lifts = [
+    ["Bench Press", "Chest", 160, 8, 150, 8],
+    ["Barbell Row", "Back", 140, 8, 140, 8],
+    ["Squat", "Legs", 225, 5, 225, 5],
+    ["Overhead Press", "Shoulders", 95, 6, 95, 6],
+    ["Barbell Curl", "Arms", 40, 8, 40, 8],
+    ["Pushdown", "Arms", 50, 10, 50, 10],
+    ["Plank", "Core", 0, 12, 0, 10],
+  ];
+  const workouts = [];
+  for (const [name, title, prevWeight, prevReps, weight, reps] of lifts) {
+    workouts.push(workoutOn("2026-12-16", title, name, prevWeight, prevReps));
+    workouts.push(workoutOn("2026-12-23", title, name, weight, reps));
+  }
+  const recap = buildWeeklyRecap(workouts, null, "2026-12-30");
+  const workOn = recap.lifts.filter((lift) => lift.status === "declining" || lift.status === "plateaued");
+  assert.ok(workOn.length > 6);
+  for (const lift of workOn) {
+    assert.equal(recap.tips.some((tip) => tip.lift === lift.name), true, lift.name);
+  }
+  const decliningIndex = recap.tips.findIndex((tip) => tip.lift === "Bench Press");
+  const heldIndex = recap.tips.findIndex((tip) => tip.lift === "Barbell Row");
+  assert.ok(decliningIndex >= 0 && heldIndex >= 0 && decliningIndex < heldIndex);
+});
+
+test("weekly recap marks untrained split muscles without counting them as declining", () => {
+  const split = splitWith([
+    { name: "Chest", muscle: "Chest", exercises: ["Bench Press"] },
+    { name: "Back", muscle: "Back", exercises: ["Barbell Row"] },
+  ]);
+  const workouts = [
+    workoutOn("2026-12-16", "Back", "Barbell Row", 140, 8),
+    workoutOn("2026-12-23", "Back", "Barbell Row", 145, 8),
+  ];
+  const recap = buildWeeklyRecap(workouts, split, "2026-12-30");
+  const chest = recap.muscles.find((muscle) => muscle.name === "Chest");
+  assert.equal(chest?.status, "none");
+  assert.equal(chest?.note, "not trained");
+  assert.equal(recap.muscles.some((muscle) => muscle.name === "Legs"), false);
+  assert.equal(recap.lifts.some((lift) => lift.status === "declining"), false);
+  assert.equal(recap.tips.some((tip) => tip.text === "Chest wasn't trained this week."), true);
+});
+
+test("weekly recap hides exercises removed from the active split", () => {
+  const workouts = [
+    workoutOn("2026-12-16", "Chest", "Bench Press", 160, 8),
+    workoutOn("2026-12-16", "Chest", "Push-up", 0, 12),
+    workoutOn("2026-12-23", "Chest", "Bench Press", 160, 6),
+    workoutOn("2026-12-23", "Chest", "Push-up", 0, 10),
+  ];
+  const withoutPushup = splitWith([{ name: "Chest", muscle: "Chest", exercises: ["Bench Press"] }]);
+  const hidden = buildWeeklyRecap(workouts, withoutPushup, "2026-12-30");
+  assert.equal(hidden.lifts.some((lift) => lift.name === "Push-up"), false);
+  assert.equal(hidden.tips.some((tip) => tip.lift === "Push-up"), false);
+  assert.equal(hidden.lifts.filter((lift) => lift.status === "declining").length, 1);
+
+  const restored = splitWith([{ name: "Chest", muscle: "Chest", exercises: ["Bench Press", "Push-up"] }]);
+  const shown = buildWeeklyRecap(workouts, restored, "2026-12-30");
+  assert.equal(shown.lifts.some((lift) => lift.name === "Push-up"), true);
+  assert.equal(shown.tips.some((tip) => tip.lift === "Push-up"), true);
+});
+
 test("working lifts label a weight PR, a rep PR, or the gain", () => {
   const workouts = [
     workoutOn("2026-12-16", "Chest", "Bench Press", 145, 8),
