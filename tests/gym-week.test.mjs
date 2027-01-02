@@ -29,6 +29,8 @@ const { dateForWeekday } = await import("../src/lib/dates.ts");
 const { compareTopSets, activeSplitExerciseNames } = await import("../src/lib/progression.ts");
 const { buildWeeklyRecap } = await import("../src/lib/weekly-recap.ts");
 const { shouldStartRestTimer } = await import("../src/lib/rest-start.ts");
+const { liveSaveAllowed, todayLocalIso } = await import("../src/lib/dates.ts");
+const { recapWeekWindow } = await import("../src/lib/weekly-recap.ts");
 
 test("side delt flies classify as Shoulders, not Cardio", () => {
   assert.equal(classifyMuscle("side delt flies", "strength"), "Shoulders");
@@ -519,6 +521,33 @@ test("checking the last set does not start rest, earlier sets do", () => {
   const removed = sets.slice(0, 2);
   assert.equal(shouldStartRestTimer(removed, "b"), false);
   assert.equal(shouldStartRestTimer([{ key: "only" }], "only"), false);
+});
+
+test("resuming after midnight uses the Indianapolis day and blocks a stale live save", () => {
+  const beforeMidnight = new Date("2027-01-03T04:59:00.000Z");
+  const afterMidnight = new Date("2027-01-03T05:01:00.000Z");
+  assert.equal(todayLocalIso(beforeMidnight), "2027-01-02");
+  assert.equal(todayLocalIso(afterMidnight), "2027-01-03");
+  assert.equal(liveSaveAllowed("2027-01-02", todayLocalIso(afterMidnight)), false);
+  assert.equal(liveSaveAllowed("2027-01-03", todayLocalIso(afterMidnight)), true);
+});
+
+test("Sunday to Monday moves the weekly recap onto the week that just ended", () => {
+  const sunday = recapWeekWindow("2027-01-03");
+  const monday = recapWeekWindow("2027-01-04");
+  assert.equal(sunday.weekStart, "2026-12-21");
+  assert.equal(sunday.weekEnd, "2026-12-27");
+  assert.equal(monday.weekStart, "2026-12-28");
+  assert.equal(monday.weekEnd, "2027-01-03");
+  const workouts = [
+    workoutOn("2026-12-22", "Chest", "Bench Press", 160, 8),
+    workoutOn("2026-12-29", "Chest", "Bench Press", 165, 8),
+  ];
+  const before = buildWeeklyRecap(workouts, null, "2027-01-03");
+  const after = buildWeeklyRecap(workouts, null, "2027-01-04");
+  assert.equal(before.weekStart, "2026-12-21");
+  assert.equal(after.weekStart, "2026-12-28");
+  assert.equal(after.ready, true);
 });
 
 test("removing a split exercise drops it from current progress names", () => {

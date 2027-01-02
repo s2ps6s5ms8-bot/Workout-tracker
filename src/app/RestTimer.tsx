@@ -95,7 +95,7 @@ async function cancelRestPush(): Promise<void> {
   await fetch("/api/rest-push", { method: "DELETE" }).catch(() => undefined);
 }
 
-export function RestTimer({ startNonce }: { startNonce: number }) {
+export function RestTimer({ startNonce, resetNonce = 0 }: { startNonce: number; resetNonce?: number }) {
   const [visible, setVisible] = useState(false);
   const [done, setDone] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
@@ -165,6 +165,13 @@ export function RestTimer({ startNonce }: { startNonce: number }) {
       void subscribeForRestPush().catch(() => undefined);
     }
   }, []);
+
+  useEffect(() => {
+    if (resetNonce <= 0) return;
+    hide(true);
+    // Day change clears an unfinished rest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetNonce]);
 
   useEffect(() => {
     if (startNonce <= 0) return;

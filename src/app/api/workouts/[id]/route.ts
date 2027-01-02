@@ -3,6 +3,7 @@ import { rememberWorkoutNames } from "@/lib/saved-names";
 import { applyLoggedProgressToSplits } from "@/lib/splits";
 import { isSingleArmExtension, stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
+import { liveSaveAllowed, todayLocalIso } from "@/lib/dates";
 import { deleteWorkout, getWorkout, updateWorkout } from "@/lib/workouts";
 
 export const runtime = "nodejs";
@@ -49,6 +50,16 @@ export async function PUT(request: Request, context: RouteContext) {
     })),
   };
   const owner = ownerKey(identity);
+  const liveSession =
+    Boolean(body) && typeof body === "object" && (body as { liveSession?: unknown }).liveSession === true;
+  if (liveSession) {
+    const existing = await getWorkout(owner, id);
+    if (!existing) return error("Workout not found.", 404);
+    const today = todayLocalIso();
+    if (!liveSaveAllowed(stamped.workoutDate, today) || !liveSaveAllowed(existing.workoutDate, today)) {
+      return error("That workout is for another day.", 409);
+    }
+  }
   const workout = await updateWorkout(owner, id, stamped);
   if (!workout) return error("Workout not found.", 404);
   await rememberWorkoutNames(owner, stamped);

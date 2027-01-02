@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { addDays, dateForWeekday, mondayOfWeek, todayLocalIso } from "@/lib/dates";
+import { addDays, dateForWeekday, mondayOfWeek, msUntilNextLocalMidnight, todayLocalIso } from "@/lib/dates";
 import { WEEKDAY_PILLS, isoWeekday, weekdayLabel } from "@/lib/weekdays";
 import { namesMatch } from "@/lib/library";
 import type { LibraryPayload, ProgressSummary, Split, Workout, WorkoutInput } from "@/lib/types";
@@ -144,6 +144,7 @@ export function WorkoutApp() {
   const [saveStatus, setSaveStatus] = useState<"saving" | "saved" | null>(null);
   const [savedWorkoutId, setSavedWorkoutId] = useState<string | null>(null);
   const [restNonce, setRestNonce] = useState(0);
+  const [restResetNonce, setRestResetNonce] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const draftRef = useRef(draft);
@@ -159,6 +160,8 @@ export function WorkoutApp() {
   const baselineRef = useRef<string>("");
   const restoredRef = useRef(false);
   const serverRecoveredRef = useRef(false);
+  const sessionDayRef = useRef(todayLocalIso());
+  const rollingDayRef = useRef(false);
 
   draftRef.current = draft;
   expandedDayIdRef.current = expandedDayId;
@@ -315,12 +318,13 @@ export function WorkoutApp() {
     return baselineRef.current !== "" && draftFingerprint(value) !== baselineRef.current;
   }
 
-  async function autosaveWorkout(options?: { keepalive?: boolean; flush?: boolean }) {
+  async function autosaveWorkout(options?: { keepalive?: boolean; flush?: boolean; flushOld?: boolean }) {
     const run = async () => {
       const current = draftRef.current;
       const historyEdit = historySessionRef.current || Boolean(current.id);
       if (!historyEdit && (logModeRef.current !== "split" || !expandedDayIdRef.current)) return;
       if (!historyEdit && !sessionStarted(current)) return;
+      if (!historyEdit && !options?.flushOld && current.workoutDate !== todayLocalIso()) return;
       const body = workoutPayload(current, historyEdit ? false : true);
       if (!body.title || body.exercises.length === 0) return;
       if (historyEdit && body.exercises.some((exercise) => !exercise.name.trim())) return;
@@ -340,7 +344,7 @@ export function WorkoutApp() {
         const response = await fetch(existingId ? `/api/workouts/${existingId}` : "/api/workouts", {
           method: existingId ? "PUT" : "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(existingId ? body : { ...body, upsertSameDay: true }),
+          body: JSON.stringify(existingId ? { ...body, liveSession: !historyEdit } : { ...body, upsertSameDay: true, liveSession: true }),
           keepalive: Boolean(options?.keepalive),
         });
         if (existingId && response.status === 404) {
@@ -348,7 +352,7 @@ export function WorkoutApp() {
           const created = await fetch("/api/workouts", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ ...body, upsertSameDay: true }),
+            body: JSON.stringify({ ...body, upsertSameDay: true, liveSession: true }),
             keepalive: Boolean(options?.keepalive),
           });
           if (!created.ok) throw new Error(await readError(created));
@@ -514,43 +518,64 @@ export function WorkoutApp() {
       persistDraft();
       void autosaveWorkout({ keepalive: true, flush: true });
     }
-    function expireOvernightSplitDraft() {
-      if (historySessionRef.current) return;
+    async function rollToCurrentDay() {
       const today = todayLocalIso();
-      if (logDateRef.current !== today) return;
-      const stored = readStoredDraft();
-      const liveDate = draftRef.current.workoutDate;
-      const staleLive = Boolean(liveDate) && liveDate !== today;
-      const staleStored = Boolean(stored?.draft.workoutDate) && stored?.draft.workoutDate !== today;
-      if (!staleLive && !staleStored) return;
-      if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
-      clearStoredDraft();
-      const fresh = blankDraft();
-      draftRef.current = fresh;
-      expandedDayIdRef.current = null;
-      expandedExerciseKeyRef.current = null;
-      draftDayIdRef.current = null;
-      rememberSavedWorkoutId(null);
-      setDraft(fresh);
-      setLogDate(today);
-      setExpandedDayId(null);
-      setExpandedExerciseKey(null);
-      setSaveStatus(null);
-      baselineRef.current = "";
-      void refresh();
+      if (today === sessionDayRef.current || rollingDayRef.current) return;
+      rollingDayRef.current = true;
+      try {
+        if (autosaveTimer.current) window.clearTimeout(autosaveTimer.current);
+        await autosaveWorkout({ flush: true, flushOld: true });
+        clearStoredDraft();
+        const fresh = blankDraft();
+        fresh.workoutDate = today;
+        draftRef.current = fresh;
+        expandedDayIdRef.current = null;
+        expandedExerciseKeyRef.current = null;
+        draftDayIdRef.current = null;
+        rememberSavedWorkoutId(null);
+        sessionDayRef.current = today;
+        logDateRef.current = today;
+        setDraft(fresh);
+        setLogDate(today);
+        setPeekWeekday(null);
+        setExpandedDayId(null);
+        setExpandedExerciseKey(null);
+        setSaveStatus(null);
+        setRestResetNonce((value) => value + 1);
+        baselineRef.current = "";
+        await refresh();
+      } finally {
+        rollingDayRef.current = false;
+      }
     }
     function onVisibility() {
       if (document.visibilityState === "hidden") {
         flush();
         return;
       }
-      if (document.visibilityState === "visible") expireOvernightSplitDraft();
+      if (document.visibilityState === "visible") void rollToCurrentDay();
+    }
+    function onResume() {
+      void rollToCurrentDay();
     }
     window.addEventListener("pagehide", flush);
+    window.addEventListener("pageshow", onResume);
+    window.addEventListener("focus", onResume);
     document.addEventListener("visibilitychange", onVisibility);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void rollToCurrentDay();
+    }, 30000);
+    let midnightTimer = window.setTimeout(function scheduleMidnight() {
+      void rollToCurrentDay();
+      midnightTimer = window.setTimeout(scheduleMidnight, msUntilNextLocalMidnight());
+    }, msUntilNextLocalMidnight());
     return () => {
       window.removeEventListener("pagehide", flush);
+      window.removeEventListener("pageshow", onResume);
+      window.removeEventListener("focus", onResume);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.clearInterval(interval);
+      window.clearTimeout(midnightTimer);
     };
     // Flush handlers read the latest draft from refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -692,7 +717,11 @@ export function WorkoutApp() {
       const response = await fetch(existingId ? `/api/workouts/${existingId}` : "/api/workouts", {
         method: existingId ? "PUT" : "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(existingId || !splitSave ? payload : { ...payload, upsertSameDay: true }),
+        body: JSON.stringify(
+          existingId
+            ? { ...payload, liveSession: splitSave }
+            : { ...payload, upsertSameDay: splitSave, liveSession: splitSave },
+        ),
       });
       if (!response.ok) throw new Error(await readError(response));
       await refresh();
@@ -765,7 +794,7 @@ export function WorkoutApp() {
   return (
     <div className="app">
       <LaunchSplash />
-      <RestTimer startNonce={restNonce} />
+      <RestTimer startNonce={restNonce} resetNonce={restResetNonce} />
       <div className="app-scroll" data-app-scroll="">
       <div className="shell">
         <header className="topbar">
