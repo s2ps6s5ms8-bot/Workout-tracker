@@ -5,6 +5,7 @@ import { applyLoggedProgressToSplits } from "@/lib/splits";
 import { isSingleArmExtension, stampMuscleGroup } from "@/lib/muscles";
 import { parseWorkoutInput } from "@/lib/validate";
 import type { WorkoutInput } from "@/lib/types";
+import { liveSaveAllowed, todayLocalIso } from "@/lib/dates";
 import { createWorkout, listWorkouts, upsertDayWorkout } from "@/lib/workouts";
 
 export const runtime = "nodejs";
@@ -50,6 +51,12 @@ export async function POST(request: Request) {
     Boolean(body) &&
     typeof body === "object" &&
     (body as { upsertSameDay?: unknown }).upsertSameDay === true;
+  const liveSession =
+    upsertSameDay ||
+    (Boolean(body) && typeof body === "object" && (body as { liveSession?: unknown }).liveSession === true);
+  if (liveSession && !liveSaveAllowed(stamped.workoutDate, todayLocalIso())) {
+    return error("That workout is for another day.", 409);
+  }
   const workout = upsertSameDay
     ? await upsertDayWorkout(owner, stamped)
     : await createWorkout(owner, stamped);
